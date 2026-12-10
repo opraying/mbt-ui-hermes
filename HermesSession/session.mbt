@@ -1,0 +1,477 @@
+///|
+/// A Hermes guest running on the shared ui-host kernel.
+pub struct GuestSession[Node] {
+  vm : @HostSession.Session
+  kernel : @UiHost.UiHostSession[Node]
+  ui : @guest_ui.HostGuestUi[Node]
+  priv clock : @clock.HostClock
+  priv timers : Map[Int32, @clock.TimerId]
+  priv fired : Array[Int32]
+  priv mut next_timer : Int32
+  priv mut frame_requested : Bool
+  priv mut closed : Bool
+  priv extensions : Array[@extension.EngineExtension]
+  priv dispose_components : (() -> Unit)?
+  priv inspector : ((String) -> Unit)?
+  priv cdp_inbox : Array[String]
+}
+
+///|
+/// Host facts handed to engine extensions (capabilities) at install time.
+pub(all) struct GuestConfig {
+  app_id : String
+  scale : Double
+  viewport_size : () -> (Double, Double)
+  cpu_count : () -> Int32
+  extensions : Array[@extension.EngineExtension]
+  /// Base realm (Web/Node globals) evaluated first on every fresh runtime,
+  /// before the engine prelude (which owns timers / rAF / performance).
+  realm_floor : ((@HermesRuntime.Runtime) -> Unit raise @HermesRuntime.HermesError)?
+  /// Install the native reactive graph (`__hostR`) before the guest boots.
+  reactive : Bool
+  /// Chrome DevTools Protocol: attach an inspector before the guest boots;
+  /// outbound CDP JSON goes to this sink (the shell's WebSocket).
+  inspector : ((String) -> Unit)?
+}
+
+///|
+pub fn GuestConfig::new(
+  app_id~ : String = "app",
+  scale~ : Double = 1.0,
+  viewport_size~ : () -> (Double, Double) = fn() { (0.0, 0.0) },
+  cpu_count~ : () -> Int32 = fn() { 1 },
+  extensions~ : Array[@extension.EngineExtension] = [],
+  realm_floor~ : ((@HermesRuntime.Runtime) -> Unit raise @HermesRuntime.HermesError)? = None,
+  reactive~ : Bool = true,
+  inspector~ : ((String) -> Unit)? = None,
+) -> GuestConfig {
+  {
+    app_id,
+    scale,
+    viewport_size,
+    cpu_count,
+    extensions,
+    realm_floor,
+    reactive,
+    inspector,
+  }
+}
+
+///|
+fn internal(e : @HermesRuntime.HermesError) -> @HostValue.HostError {
+  @HostValue.HostError::internal(e.to_string())
+}
+
+///|
+fn[Node] GuestSession::clock_service(
+  self : GuestSession[Node],
+) -> @HostSession.CapService {
+  @HostSession.CapService::system(
+    "clock",
+    ["now", "after", "cancel", "requestFrame"],
+    fn(op, args, _ctx) {
+      match op {
+        "now" => Ok(Number(self.clock.now_ms()))
+        "after" => {
+          let ms = match args.get(0) {
+            Some(Number(n)) => n
+            _ => 0.0
+          }
+          let repeat = args.get(1) is Some(Bool(true))
+          let id = self.next_timer
+          self.next_timer += 1
+          let fire = fn() { self.fired.push(id) }
+          let tid = if repeat {
+            self.clock.schedule_every(@clock.ms_to_us(ms), fire)
+          } else {
+            self.clock.schedule_after(@clock.ms_to_us(ms), fire)
+          }
+          self.timers.set(id, tid)
+          Ok(Number(id.to_double()))
+        }
+        "cancel" => {
+          match args.get(0) {
+            Some(Number(n)) =>
+              match self.timers.get(n.to_int()) {
+                Some(tid) => {
+                  ignore(self.clock.cancel(tid))
+                  self.timers.remove(n.to_int())
+                }
+                None => ()
+              }
+            _ => ()
+          }
+          Ok(Void)
+        }
+        "requestFrame" => {
+          self.frame_requested = true
+          Ok(Void)
+        }
+        _ => Err("clock.\{op}: unsupported op")
+      }
+    },
+  )
+}
+
+///|
+/// Create the VM, mount `__host.ui` / `__host.clock` and the engine prelude,
+/// then boot `payload`. The kernel is owned by the caller's platform wiring.
+pub fn[Node] GuestSession::boot(
+  kernel : @UiHost.UiHostSession[Node],
+  payload : @HostSession.GuestPayload,
+  config~ : GuestConfig = GuestConfig::new(),
+  components~ : ((@guest_ui.HostGuestUi[Node]) -> () -> Unit)? = None,
+) -> Result[GuestSession[Node], @HostValue.HostError] {
+  // The CDP agent needs the interpreter (no JIT) to step and pause.
+  let hermes_config = if config.inspector is Some(_) {
+    { ..@HermesRuntime.Config::default(), enable_jit: false, }
+  } else {
+    @HermesRuntime.Config::default()
+  }
+  let vm = @HostSession.Session::new(config=hermes_config, root_name="__host") catch {
+    e => return Err(internal(e))
+  }
+  let ui = @guest_ui.HostGuestUi::new(kernel)
+  // Component hosts (`kit:<Name>`) are plugged in by the embedder.
+  let dispose_components = components.map(fn(install) { install(ui) })
+  let self : GuestSession[Node] = {
+    vm,
+    kernel,
+    ui,
+    dispose_components,
+    clock: @clock.HostClock::new(initial_us=0L),
+    timers: {},
+    fired: [],
+    next_timer: 1,
+    frame_requested: false,
+    closed: false,
+    extensions: config.extensions,
+    inspector: config.inspector,
+    cdp_inbox: [],
+  }
+  let ext_ctx : @extension.ExtensionContext = {
+    scale: config.scale,
+    viewport_size: config.viewport_size,
+    app_id: config.app_id,
+    cpu_count: config.cpu_count,
+  }
+  try {
+    @ui_bridge.install(vm, self.ui)
+    vm.install_cap(self.clock_service())
+    // Runs now and on every reload's fresh runtime, before the payload.
+    // Realm floor first: the engine prelude owns timers / rAF / performance.
+    let realm_floor = config.realm_floor
+    let reactive = config.reactive
+    vm.on_prepare_runtime(fn(rt) raise {
+      match realm_floor {
+        Some(install) => install(rt)
+        None => ()
+      }
+      let p = rt.eval(
+        engine_prelude,
+        source_url="ui-hermes://engine-prelude.js",
+      )
+      p.release()
+      if reactive {
+        @reactive_kernel.install(rt)
+      }
+    })
+    for ext in self.extensions {
+      let installed = match (ext.install)(vm, ext_ctx) {
+        Ok(_) =>
+          match ext.install_prelude {
+            Some(f) => f(vm)
+            None => Ok(())
+          }
+        Err(e) => Err(e)
+      }
+      if installed is Err(msg) {
+        self.destroy_extensions()
+        vm.close()
+        return Err(
+          @HostValue.HostError::internal("extension \{ext.cap_name}: \{msg}"),
+        )
+      }
+    }
+    if config.inspector is Some(_) {
+      // Before boot, so DevTools sees every script the guest parses.
+      ignore(vm.attach_cdp())
+    }
+    let r = vm.boot_guest(payload)
+    r.release()
+    self.pump_inspector()
+  } catch {
+    e => {
+      self.destroy_extensions()
+      vm.close()
+      return Err(internal(e))
+    }
+  }
+  Ok(self)
+}
+
+///|
+/// Queue one inbound CDP JSON-RPC message (from the shell's WebSocket); it
+/// is handled at the next step. Wake the frame loop after calling.
+pub fn[Node] GuestSession::inspector_receive(
+  self : GuestSession[Node],
+  json : String,
+) -> Unit {
+  if self.inspector is Some(_) && !self.closed {
+    self.cdp_inbox.push(json)
+  }
+}
+
+///|
+/// Feed queued CDP commands to the agent, then flush its replies and
+/// events (console, script parsed, …) to the inspector sink.
+fn[Node] GuestSession::pump_inspector(self : GuestSession[Node]) -> Unit {
+  guard self.inspector is Some(send) else { return }
+  if !self.cdp_inbox.is_empty() {
+    let batch = self.cdp_inbox.copy()
+    self.cdp_inbox.clear()
+    for cmd in batch {
+      ignore(self.vm.cdp_handle_command(cmd)) catch {
+        _ => ()
+      }
+    }
+  }
+  for msg in self.vm.cdp_drain_outbound() {
+    send(msg)
+  }
+}
+
+///|
+/// Hot reload in place: extensions drop per-guest state, timers are
+/// cancelled, the VM swaps to `payload` (or the last one) with caps and
+/// preludes replayed, then the previous guest's UI is destroyed. If the new
+/// payload fails to boot, the running VM and its UI stay live.
+pub fn[Node] GuestSession::reload(
+  self : GuestSession[Node],
+  payload? : @HostSession.GuestPayload,
+) -> Result[Unit, @HostValue.HostError] {
+  if self.closed {
+    return Err(@HostValue.HostError::closed("GuestSession is closed"))
+  }
+  let old_ui = self.kernel.children_of(self.kernel.root_id())
+  for ext in self.extensions {
+    (ext.on_reload)()
+  }
+  for _, tid in self.timers {
+    ignore(self.clock.cancel(tid))
+  }
+  self.timers.clear()
+  self.fired.clear()
+  self.frame_requested = false
+  try {
+    let v = match payload {
+      Some(p) => self.vm.reload(payload=p)
+      None => self.vm.reload()
+    }
+    v.release()
+  } catch {
+    e => return Err(internal(e))
+  }
+  for id in old_ui {
+    ignore(@guest_ui.GuestUi::destroy(self.ui, id))
+  }
+  Ok(())
+}
+
+///|
+fn[Node] GuestSession::destroy_extensions(self : GuestSession[Node]) -> Unit {
+  for ext in self.extensions {
+    (ext.on_destroy)()
+  }
+}
+
+///|
+fn[Node] GuestSession::call(
+  self : GuestSession[Node],
+  name : String,
+  args_json : String,
+) -> Result[Unit, @HostValue.HostError] {
+  try {
+    ignore(self.vm.call_json(name, args_json))
+    Ok(())
+  } catch {
+    e => Err(internal(e))
+  }
+}
+
+///|
+fn ids_json(ids : Array[Int32]) -> String {
+  let parts = ids.map(fn(i) { i.to_string() })
+  "[[" + parts.join(",") + "]]"
+}
+
+///|
+/// One frame: clock → kernel events → timers → rAF → microtasks/tasks →
+/// kernel flush + animation step.
+pub fn[Node] GuestSession::step(
+  self : GuestSession[Node],
+  now_ms : Double,
+) -> Result[Bool, @HostValue.HostError] {
+  if self.closed {
+    return Err(@HostValue.HostError::closed("GuestSession is closed"))
+  }
+  ignore(self.clock.advance_to(@clock.ms_to_us(now_ms)))
+  self.pump_inspector()
+  for ext in self.extensions {
+    (ext.on_begin_frame)()
+  }
+  let events = @guest_ui.GuestUi::drain_events(self.ui)
+  if !events.is_empty() {
+    match
+      self.call(
+        "__engineDispatch",
+        "[" + @ui_bridge.encode_events(events) + "]",
+      ) {
+      Err(e) => return Err(e)
+      Ok(_) => ()
+    }
+  }
+  if !self.fired.is_empty() {
+    let ids = self.fired.copy()
+    self.fired.clear()
+    match self.call("__engineFire", ids_json(ids)) {
+      Err(e) => return Err(e)
+      Ok(_) => ()
+    }
+  }
+  if self.frame_requested {
+    self.frame_requested = false
+    match self.call("__engineFrame", "[\{now_ms}]") {
+      Err(e) => return Err(e)
+      Ok(_) => ()
+    }
+  }
+  let mut ext_live = false
+  for ext in self.extensions {
+    if (ext.on_step_frame)(self.vm.runtime()) {
+      ext_live = true
+    }
+  }
+  ignore(self.vm.tick()) catch {
+    e => return Err(internal(e))
+  }
+  @guest_ui.GuestUi::flush(self.ui)
+  self.pump_inspector()
+  let animating = self.kernel.advance_frame_ms(now_ms)
+  for ext in self.extensions {
+    (ext.on_end_frame)()
+  }
+  Ok(
+    animating ||
+    ext_live ||
+    self.frame_requested ||
+    self.kernel.has_active_animations(),
+  )
+}
+
+///|
+pub fn[Node] GuestSession::has_pending_io(self : GuestSession[Node]) -> Bool {
+  if self.vm.has_pending_work() || !self.cdp_inbox.is_empty() {
+    return true
+  }
+  for ext in self.extensions {
+    if (ext.has_pending_io)() {
+      return true
+    }
+  }
+  false
+}
+
+///|
+pub fn[Node] GuestSession::close(self : GuestSession[Node]) -> Unit {
+  if self.closed {
+    return
+  }
+  self.closed = true
+  self.destroy_extensions()
+  self.vm.close()
+  self.ui.detach_events()
+  match self.dispose_components {
+    Some(dispose) => dispose()
+    None => ()
+  }
+  self.kernel.dispose()
+}
+
+///|
+/// Milliseconds the host may sleep before the next frame is due (`0.0` = run
+/// a frame now): pending frame requests, fired timers, I/O, or the next timer.
+pub fn[Node] GuestSession::idle_wait_ms(
+  self : GuestSession[Node],
+  now_ms : Double,
+) -> Double {
+  if self.frame_requested || !self.fired.is_empty() || self.has_pending_io() {
+    return 0.0
+  }
+  match self.clock.next_wake_ms(now_ms) {
+    Some(w) => if w < 0.0 { 0.0 } else { w }
+    None => 500.0
+  }
+}
+
+///|
+/// The ui-host kernel this guest renders into. Window-environment changes
+/// (resize, safe area, dark mode, RTL, reduce motion, window active) are
+/// kernel concerns: apply them here exactly as for a native app.
+pub fn[Node] GuestSession::kernel(
+  self : GuestSession[Node],
+) -> @UiHost.UiHostSession[Node] {
+  self.kernel
+}
+
+///|
+/// Result of `GuestSession::run_frames`.
+pub(all) struct FrameRun {
+  /// Frames that ran to completion.
+  frames_run : Int32
+  /// Virtual clock after the last frame.
+  end_ms : Double
+  /// The last frame asked for another one.
+  wants_next_frame : Bool
+}
+
+///|
+/// A frame failed; the session stays open for the caller to inspect and close.
+pub(all) struct FrameFailure {
+  frame : Int32
+  error : @HostValue.HostError
+}
+
+///|
+/// Fixed-step headless drive: `frames` frames spaced `frame_ms` apart on a
+/// virtual clock from `start_ms`, stopping once the clock passes
+/// `quit_after_ms`. Does not close the session.
+pub fn[Node] GuestSession::run_frames(
+  self : GuestSession[Node],
+  frames~ : Int32,
+  frame_ms~ : Double = 1000.0 / 60.0,
+  start_ms~ : Double = 0.0,
+  quit_after_ms~ : Double? = None,
+) -> Result[FrameRun, FrameFailure] {
+  let mut now_ms = start_ms
+  let mut frames_run = 0
+  let mut wants_next_frame = false
+  while frames_run < frames {
+    match self.step(now_ms) {
+      Ok(w) => wants_next_frame = w
+      Err(error) => return Err({ frame: frames_run, error, })
+    }
+    frames_run += 1
+    now_ms += frame_ms
+    match quit_after_ms {
+      Some(limit) if now_ms >= limit => break
+      _ => ()
+    }
+  }
+  Ok({ frames_run, end_ms: now_ms, wants_next_frame, })
+}
+
+///|
+pub fn[Node] GuestSession::is_closed(self : GuestSession[Node]) -> Bool {
+  self.closed
+}

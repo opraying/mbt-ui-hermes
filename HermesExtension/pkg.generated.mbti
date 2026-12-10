@@ -1,0 +1,42 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "opraying/ui-hermes/HermesExtension"
+
+import {
+  "opraying/hermes/HermesRuntime",
+  "opraying/hermes/HostSession",
+  "opraying/host-value/HostValue",
+}
+
+// Values
+pub fn dispatch_host_event(@HermesRuntime.Runtime, String, String) -> Unit
+
+pub fn ensure_lazy_hbc(@HermesRuntime.Runtime, String, Bytes, String) -> Unit raise @HermesRuntime.HermesError
+
+// Errors
+
+// Types and methods
+pub(all) struct EngineExtension {
+  cap_name : String
+  install : (@HostSession.Session, ExtensionContext) -> Result[Unit, String]
+  install_prelude : ((@HostSession.Session) -> Result[Unit, String])?
+  on_begin_frame : () -> Unit
+  on_step_frame : (@HermesRuntime.Runtime) -> Bool
+  on_end_frame : () -> Unit
+  has_pending_io : () -> Bool
+  on_density_change : (UInt32) -> Unit
+  on_reload : () -> Unit
+  on_destroy : () -> Unit
+}
+pub fn EngineExtension::dispatch(String, dispatch~ : (String, String, BytesView) -> @HostValue.HostRet, on_end_frame? : () -> Unit, on_density_change? : (UInt32) -> Unit, on_destroy? : () -> Unit, install_prelude? : ((@HostSession.Session) -> Result[Unit, String])?) -> Self
+pub fn EngineExtension::new(String, install~ : (@HostSession.Session, ExtensionContext) -> Result[Unit, String], install_prelude? : ((@HostSession.Session) -> Result[Unit, String])?, on_begin_frame? : () -> Unit, on_step_frame? : (@HermesRuntime.Runtime) -> Bool, on_end_frame? : () -> Unit, has_pending_io? : () -> Bool, on_density_change? : (UInt32) -> Unit, on_reload? : () -> Unit, on_destroy? : () -> Unit) -> Self
+
+pub(all) struct ExtensionContext {
+  scale : Double
+  viewport_size : () -> (Double, Double)
+  app_id : String
+  cpu_count : () -> Int32
+}
+
+// Type aliases
+
+// Traits

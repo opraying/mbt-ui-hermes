@@ -1,0 +1,17 @@
+// Native reactive graph for JS guests: the SH-TS kernel in js/reactive,
+// compiled AOT by shermes (`__hostR`). Shared by every Hermes
+// session flavour so JS reactivity runs as native code.
+import {
+  "opraying/hermes/HermesRuntime",
+}
+
+supported_targets = "native"
+
+options(
+  "native-stub": [ "reactive_typed.generated.c", "reactive_register.c" ],
+  link: {
+    "native": {
+      "stub-cc-flags": "-O2 -DNDEBUG -I.mooncakes/opraying/hermes/HermesRuntime/include -I../.mooncakes/opraying/hermes/HermesRuntime/include -I../../.mooncakes/opraying/hermes/HermesRuntime/include -I../../../.mooncakes/opraying/hermes/HermesRuntime/include -I../../../../.mooncakes/opraying/hermes/HermesRuntime/include",
+    },
+  },
+)

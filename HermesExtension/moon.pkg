@@ -1,0 +1,10 @@
+// Engine extension contract (capability rows + frame lifecycle hooks) shared by
+// every Hermes session flavour. Depends only on opraying/hermes, so caps can be
+// built without pulling a UI kernel.
+import {
+  "opraying/host-value/HostValue",
+  "opraying/hermes/HostSession",
+  "opraying/hermes/HermesRuntime",
+}
+
+supported_targets = "native"
