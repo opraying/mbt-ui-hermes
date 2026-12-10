@@ -13,6 +13,7 @@ import {
   "opraying/ui-hermes/GuestUi" @guest_ui,
   "opraying/hermes/HostSession",
   "opraying/ui-host/UiHost",
+  "opraying/ui-host/UiHostCore",
   "opraying/ui-host/HostTesting",
 } for "test"
 

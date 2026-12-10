@@ -102,10 +102,11 @@ fn to_prop_value(
     Str(s) => Ok(Str(s))
     Number(n) => Ok(Num(n))
     Bool(b) => Ok(Bool(b))
+    Bytes(b) => Ok(Bytes(b))
     _ =>
       Err(
         @HostValue.HostError::bad_args(
-          "prop \{key}: expected string, number or bool",
+          "prop \{key}: expected string, number, bool or bytes",
         ),
       )
   }
@@ -113,6 +114,26 @@ fn to_prop_value(
 
 ///|
 /// Lower a kernel event to engine-neutral values.
+fn from_prop_value(v : @UiHostCore.HostPropValue) -> @HostValue.HostArg {
+  match v {
+    Str(s) => Str(s)
+    Num(n) => Number(n)
+    Bool(b) => Bool(b)
+    Bytes(b) => Bytes(b)
+  }
+}
+
+///|
+fn prop_value_to_ret(v : @UiHostCore.HostPropValue) -> @HostValue.HostRet {
+  match v {
+    Str(s) => Str(s)
+    Num(n) => Number(n)
+    Bool(b) => Bool(b)
+    Bytes(b) => Bytes(b)
+  }
+}
+
+///|
 pub fn lower_event(node : Int32, ev : @UiHostCore.HostEvent) -> GuestEvent {
   let (name, args) : (String, Array[@HostValue.HostArg]) = match ev {
     Press => ("press", [])
@@ -151,6 +172,7 @@ pub fn lower_event(node : Int32, ev : @UiHostCore.HostEvent) -> GuestEvent {
         ],
       )
     }
+    Custom(name, args) => (name, args.map(from_prop_value))
   }
   { node, name, args, }
 }
@@ -321,6 +343,47 @@ pub impl[Node] GuestUi for HostGuestUi[Node] with fn command(
       Ok(self.session.run_host_effect(name, target_id=id, arg))
     }
     None => Ok(self.session.run_host_effect(name, arg))
+  }
+}
+
+///|
+/// Session ops (`"ns:op"`, registered with `UiHostSession::register_op_namespace`)
+/// and node commands (`target`) with a typed argument; `Bytes` round-trips.
+pub impl[Node] GuestUi for HostGuestUi[Node] with fn run_op(
+  self,
+  name,
+  target,
+  arg,
+) {
+  match target {
+    Some(id) => {
+      if self.missing(id, "op \{name}") is Some(e) {
+        return Err(e)
+      }
+      if self.component_of(id) is Some(c) {
+        let str_arg = match arg {
+          Str(s) => s
+          Number(n) => n.to_string()
+          Bool(b) => b.to_string()
+          Undef | Null | Bytes(_) => ""
+        }
+        return c
+          .command(id, name, str_arg)
+          .map(fn(s) { @HostValue.HostRet::Str(s) })
+      }
+    }
+    None => ()
+  }
+  let pv : @UiHostCore.HostPropValue = match arg {
+    Str(s) => Str(s)
+    Number(n) => Num(n)
+    Bool(b) => Bool(b)
+    Bytes(b) => Bytes(b)
+    Undef | Null => Str("")
+  }
+  match self.session.run_op(name, target_id?=target, arg=pv) {
+    Ok(v) => Ok(prop_value_to_ret(v))
+    Err(msg) => Err(@HostValue.HostError::internal(msg))
   }
 }
 

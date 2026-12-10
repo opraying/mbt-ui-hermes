@@ -54,3 +54,92 @@ test "JS guest drives the native kernel through Hermes with no FabricHost" {
   assert_true(s.contains("bad_args"))
   assert_eq(mock.last_announcement(), "saved")
 }
+
+///|
+test "Hermes ui_bridge passes Uint8Array custom props, run_op, and HostEvent::Custom" {
+  let mock = @HostTesting.MockNativeHost::new(
+    viewport_w=320.0,
+    viewport_h=200.0,
+  )
+  let ops = mock.host_ops()
+  let host_session = @UiHost.UiHostSession::new(ops)
+  let log : Array[String] = []
+  let attached_emit : Ref[((@UiHostCore.HostEvent) -> Unit)?] = Ref(None)
+
+  host_session.define_view(
+    "probe",
+    @UiHostCore.HostCustomViewSpec::make(
+      create=fn() { (ops.create_node)(Custom("probe")) },
+      attach=fn(_node, emit) { attached_emit.val = Some(emit) },
+      set_prop=fn(_node, prop) {
+        match prop {
+          CustomProp(k, Bytes(bs)) => log.push("set:\{k}:\{bs.length()}")
+          _ => ()
+        }
+      },
+      unset_prop=fn(_node, k) { log.push("unset:\{k}") },
+      run_command=fn(_node, cmd, arg) {
+        match (cmd, arg) {
+          ("echo_bytes", Bytes(bs)) => Ok(Bytes(bs))
+          _ => Ok(Str("cmd:\{cmd}:\{arg}"))
+        }
+      },
+    ),
+  )
+  host_session.register_op_namespace("ext:", fn(name, _t, arg) {
+    Ok(Str("\{name}:\{arg}"))
+  })
+
+  let ui = @guest_ui.HostGuestUi::new(host_session)
+  let session = @HostSession.Session::new() catch { e => fail("\{e}") }
+  defer session.close()
+  @ui_bridge.install(session, ui) catch {
+    e => fail("\{e}")
+  }
+  let rt = session.runtime()
+
+  let run_js =
+    #|(function () {
+    #|  const ui = globalThis.__host.ui;
+    #|  const p = ui.create("ui:custom:probe");
+    #|  ui.listen(p, true);
+    #|  const bin = new Uint8Array([9, 8, 7]).buffer;
+    #|  ui.setProp(p, "batch", bin);
+    #|  const ret = ui.op("echo_bytes", p, bin);
+    #|  const ns = ui.op("ext:ping", null, "ok");
+    #|  ui.unsetProp(p, "batch");
+    #|  globalThis.__probe = p;
+    #|  return JSON.stringify({ isBuf: ret instanceof ArrayBuffer, ns });
+    #|})()
+  let v1 = rt.eval(run_js, source_url="test://probe.js") catch {
+    e => fail("\{e}")
+  }
+  let s1 = v1.to_string_strict() catch { e => fail("\{e}") }
+  v1.release() catch {
+    _ => ()
+  }
+  assert_true(s1.contains("\"isBuf\":true"))
+  assert_true(s1.contains("ext:ping:Str(ok)"))
+  assert_true(log.any(fn(s) { s == "set:batch:3" }))
+  assert_true(log.any(fn(s) { s == "unset:batch" }))
+
+  match attached_emit.val {
+    Some(emit) => emit(Custom("ready", [Str("vm"), Num(99.0)]))
+    None => fail("missing attach emitter")
+  }
+  let drain_js =
+    #|(function () {
+    #|  const evs = JSON.parse(globalThis.__host.ui.drainEvents());
+    #|  return JSON.stringify(evs.find(e => e[0] === globalThis.__probe && e[1] === "ready"));
+    #|})()
+  let v2 = rt.eval(drain_js, source_url="test://drain.js") catch {
+    e => fail("\{e}")
+  }
+  let s2 = v2.to_string_strict() catch { e => fail("\{e}") }
+  v2.release() catch {
+    _ => ()
+  }
+  assert_true(s2.contains("\"ready\""))
+  assert_true(s2.contains("\"vm\""))
+  assert_true(s2.contains("99"))
+}

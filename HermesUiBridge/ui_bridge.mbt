@@ -2,7 +2,7 @@
 /// Ops exposed on `globalThis.<root>.ui`.
 pub let ui_ops : Array[String] = [
   "root", "create", "setProp", "unsetProp", "insertBefore", "detach", "destroy",
-  "listen", "command", "drainEvents", "flush",
+  "listen", "command", "op", "drainEvents", "flush",
 ]
 
 ///|
@@ -39,6 +39,13 @@ fn arg_json(a : @HostValue.HostArg) -> Json {
     Str(s) => Json::string(s)
     Number(n) => Json::number(n)
     Bool(b) => Json::boolean(b)
+    Bytes(bs) => {
+      let arr : Array[Json] = []
+      for i = 0; i < bs.length(); i = i + 1 {
+        arr.push(Json::number(bs[i].to_int().to_double()))
+      }
+      Json::array(arr)
+    }
     _ => Json::null()
   }
 }
@@ -146,6 +153,17 @@ pub fn dispatch(
             Ok(s) => Ok(Str(s))
             Err(e) => Err(e)
           }
+        }
+        Err(e) => Err(e)
+      }
+    "op" =>
+      match arg_string(args, 0, op) {
+        Ok(name) => {
+          let target = match args.get(1) {
+            Some(Number(n)) => Some(n.to_int())
+            _ => None
+          }
+          ui.run_op(name, target, args.get(2).unwrap_or(Undef))
         }
         Err(e) => Err(e)
       }

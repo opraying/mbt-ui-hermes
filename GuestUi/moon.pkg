@@ -9,7 +9,9 @@ import {
 }
 
 import {
+  "opraying/host-value/HostValue",
   "opraying/ui-host/UiHost",
+  "opraying/ui-host/UiHostCore",
   "opraying/ui-host/HostTesting",
   "opraying/ui-hermes/GuestUi" @guest_ui,
 } for "test"

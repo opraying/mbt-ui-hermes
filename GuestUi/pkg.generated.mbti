@@ -57,6 +57,7 @@ pub(open) trait GuestUi {
   fn destroy(Self, Int32) -> Result[Unit, @HostValue.HostError]
   fn listen(Self, Int32, Bool) -> Result[Unit, @HostValue.HostError]
   fn command(Self, String, Int32?, String) -> Result[String, @HostValue.HostError]
+  fn run_op(Self, String, Int32?, @HostValue.HostArg) -> Result[@HostValue.HostRet, @HostValue.HostError]
   fn drain_events(Self) -> Array[GuestEvent]
   fn flush(Self) -> Unit
 }

@@ -4,7 +4,7 @@
 
 name = "opraying/ui-hermes"
 
-version = "0.1.0"
+version = "0.1.1"
 
 repository = "https://github.com/opraying/mbt-ui-hermes"
 
@@ -32,5 +32,5 @@ description = "Hermes JS engine host on opraying/ui-host: GuestSession (boot, fr
 import {
   "opraying/hermes@0.2.1",
   "opraying/host-value@0.1.0",
-  "opraying/ui-host@0.1.6",
+  "opraying/ui-host@0.1.10",
 }

@@ -40,7 +40,7 @@ ignore(session.step(now_ms))
 
 ## JS globals
 
-`__host` (capability namespace, `__host.ui`, `__host.clock`), `__hostR` (reactive graph), `__engine` (frame/event plumbing).
+`__host` (capability namespace, `__host.ui` incl. `__host.ui.op(name, targetId?, arg?)` for custom views and op namespaces, `__host.clock`), `__hostR` (reactive graph), `__engine` (frame/event plumbing).
 
 ## CI
 

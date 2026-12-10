@@ -36,6 +36,10 @@ pub(open) trait GuestUi {
     String,
     @HostValue.HostError,
   ]
+  fn run_op(Self, String, Int32?, @HostValue.HostArg) -> Result[
+    @HostValue.HostRet,
+    @HostValue.HostError,
+  ]
   fn drain_events(Self) -> Array[GuestEvent]
   fn flush(Self) -> Unit
 }
