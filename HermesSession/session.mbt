@@ -179,9 +179,11 @@ pub fn[Node] GuestSession::boot(
         Some(install) => install(rt)
         None => ()
       }
-      let p = rt.eval(
-        engine_prelude,
+      // Bytecode, so lean slices (no JS parser) boot too.
+      let p = rt.eval_bytecode_view(
+        engine_prelude_hbc[:],
         source_url="ui-hermes://engine-prelude.js",
+        persistent=true,
       )
       p.release()
       if reactive {

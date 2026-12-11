@@ -16,7 +16,9 @@ the other.
 | `HermesReactive` | native | Native reactive graph (`__hostR`), SH-TS kernel compiled AOT |
 | `GuestClock` | native+js | Deterministic virtual clock, timers, I/O completion queue |
 
-`js/reactive/` holds the SH-TS source of `HermesReactive`. The engine-neutral guest UI
+`js/reactive/` holds the SH-TS source of `HermesReactive`; `js/engine_prelude.js` (timers,
+rAF, `__engine`) ships as Hermes bytecode, so sessions boot on lean slices without a JS
+parser (`scripts/gen-prelude-hbc.sh`). The engine-neutral guest UI
 contract (`GuestUi`, `HostGuestUi`, `ComponentHost`) is `opraying/ui-host/UiGuest`.
 
 ## Embedding

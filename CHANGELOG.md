@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.5
+
+- The engine prelude ships as Hermes bytecode: `GuestSession::boot` evaluates `engine_prelude_hbc` (compiled from `js/engine_prelude.js`) instead of JS source, so sessions boot on lean Hermes slices (`HERMES_LEAN=1`, no JS parser), which rejected every guest with `JS/TS source evaluation is excluded in -lean slices`. Same bytecode on every slice.
+- **Breaking**: `engine_prelude : String` is replaced by `engine_prelude_hbc : Bytes`.
+- `scripts/gen-prelude-hbc.sh` regenerates the bytecode with the hermes-kit `hermesc`; `--check` (in `ci.sh`) fails when `js/` and the generated `.mbt` disagree. `ci.sh` also runs the `lean:` tests against the lean kit.
+
 ## 0.1.4
 
 - **Breaking**: `GuestConfig.viewport_size` (and the `GuestConfig::new(viewport_size~)` argument) and `ExtensionContext.viewport_size` are removed, as announced in 0.1.2. Read live dimensions from the device hub (`ExtensionContext.device` / `GuestSession::device_hub()`: `hub.state().dimensions`).

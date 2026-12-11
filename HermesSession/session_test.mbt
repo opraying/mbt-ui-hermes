@@ -178,3 +178,74 @@ test "inspector: CDP commands round-trip through step, console reaches DevTools"
   )
   s.close()
 }
+
+///|
+/// `HERMES_LEAN=1` links the lean kit, which has no JS parser
+/// (`./scripts/ci.sh` runs the `lean:` tests that way).
+fn lean_kit_requested() -> Bool {
+  @env.get_env_var("HERMES_LEAN") == Some("1")
+}
+
+///|
+test "lean: engine prelude, reactive kernel and guest boot and reload from bytecode" {
+  let mock = @HostTesting.MockNativeHost::new()
+  let kernel = @UiHost.UiHostSession::new(mock.host_ops())
+  let payload : @HostSession.GuestPayload = BytecodeView(
+    lean_guest_hbc[:],
+    source_url="test://lean_guest.js",
+  )
+  let s = @guest_session.GuestSession::boot(kernel, payload).unwrap()
+  let rt = s.vm.runtime()
+  if lean_kit_requested() {
+    // The lean kit really is linked: source never parses.
+    let parsed = try {
+      rt.eval("1").release()
+      true
+    } catch {
+      _ => false
+    }
+    assert_false(parsed)
+  }
+  let trace = fn() raise {
+    let g = rt.global()
+    let v = g.get("__leanTrace")
+    let out = v.to_string_strict()
+    v.release()
+    g.release()
+    out
+  }
+  assert_eq(trace(), "boot,number")
+  let _ = s.run_frames(frames=3, frame_ms=16.0).unwrap()
+  let label = mock.node_by_testid("lean").unwrap()
+  assert_true(mock.prop_of(label, "text") is Some(Text("n=1")))
+  assert_eq(trace(), "boot,number,raf,timer")
+  mock.click(label)
+  let _ = s.run_frames(frames=1, frame_ms=16.0, start_ms=48.0).unwrap()
+  assert_eq(trace(), "boot,number,raf,timer,press")
+  // Reload runs the prelude again on the fresh runtime.
+  match s.reload(payload~) {
+    Ok(_) => ()
+    Err(e) => fail(e.to_string())
+  }
+  let rt = s.vm.runtime()
+  let g = rt.global()
+  let v = g.get("__leanTrace")
+  assert_eq(v.to_string_strict(), "boot,number")
+  v.release()
+  g.release()
+  let _ = s.run_frames(frames=3, frame_ms=16.0, start_ms=64.0).unwrap()
+  let label = mock.node_by_testid("lean").unwrap()
+  assert_true(mock.prop_of(label, "text") is Some(Text("n=1")))
+  s.close()
+}
+
+///|
+test "engine prelude bytecode matches the linked kit's HBC version" {
+  let hbc = @guest_session.engine_prelude_hbc
+  assert_true(@HermesRuntime.Bytecode::is_bytecode(hbc[:]))
+  let version = hbc[8].to_uint() |
+    (hbc[9].to_uint() << 8) |
+    (hbc[10].to_uint() << 16) |
+    (hbc[11].to_uint() << 24)
+  assert_eq(version, @HermesRuntime.hbc_bytecode_version())
+}

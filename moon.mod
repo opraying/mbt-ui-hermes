@@ -4,7 +4,7 @@
 
 name = "opraying/ui-hermes"
 
-version = "0.1.4"
+version = "0.1.5"
 
 repository = "https://github.com/opraying/mbt-ui-hermes"
 
