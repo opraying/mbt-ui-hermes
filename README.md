@@ -42,6 +42,7 @@ hub.apply(Dimensions({ width, height, scale }))
 the caller; pass its hub as `GuestConfig.device` to expose it to extensions.
 
 - **Capabilities** are `EngineExtension`s passed in `GuestConfig.extensions`.
+- **Host events**: extensions emit on `ExtensionContext.host_events` (usually from `on_begin_frame`), embedders on `GuestSession::emit_host_event`. Each `step` delivers them to `globalThis.__hostEvent(channel, payload)` in emit order, after UI events and before timers and rAF; while the guest has no `__hostEvent` they are buffered (256 per channel, oldest dropped first). `dispatch_host_event(rt, ...)` enqueues on the stepping session's router.
 - **Component hosts** (`kit:<Name>` tags) are plugged in with `boot(components=...)`.
 - **Realm floor**: `GuestConfig.realm_floor` evaluates Web/Node globals first on every fresh runtime.
 - **Inspector**: `GuestConfig.inspector` takes outbound CDP JSON; feed inbound messages with `inspector_receive`. It needs a debugger-enabled Hermes kit.

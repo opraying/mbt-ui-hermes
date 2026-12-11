@@ -50,7 +50,9 @@ pub struct GuestSession[Node] {
 pub fn[Node] GuestSession::boot(@UiHost.UiHostSession[Node], @HostSession.GuestPayload, config? : GuestConfig, components? : ((@UiGuest.HostGuestUi[Node]) -> (() -> Unit))?) -> Result[Self[Node], @HostValue.HostError]
 pub fn[Node] GuestSession::close(Self[Node]) -> Unit
 pub fn[Node] GuestSession::device_hub(Self[Node]) -> @UiHostCore.HostDeviceHub?
+pub fn[Node] GuestSession::emit_host_event(Self[Node], String, String) -> Unit
 pub fn[Node] GuestSession::has_pending_io(Self[Node]) -> Bool
+pub fn[Node] GuestSession::host_events(Self[Node]) -> @HermesExtension.HostEventRouter
 pub fn[Node] GuestSession::idle_wait_ms(Self[Node], Double) -> Double
 pub fn[Node] GuestSession::inspector_receive(Self[Node], String) -> Unit
 pub fn[Node] GuestSession::is_closed(Self[Node]) -> Bool

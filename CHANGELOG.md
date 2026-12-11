@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.3
+
+- Host-event router: `HostEventRouter` (`HermesExtension`), one per `GuestSession`, handed to extensions as `ExtensionContext.host_events` (**breaking** only for code that builds `ExtensionContext` with a struct literal) and exposed as `GuestSession::host_events()` / `GuestSession::emit_host_event(channel, payload_json)`.
+- `GuestSession::step` delivers queued host events in emit order, in one JS call (`__engineHostEvents` in the engine prelude, fanned out to `globalThis.__hostEvent`), right after UI events and before timers and rAF: an event emitted from `on_begin_frame` in frame N is visible to rAF in frame N (it was N+1). Events queued later in the frame (`on_step_frame`) are delivered before the microtask tick.
+- Events emitted while the guest has no `__hostEvent` listener are buffered (256 per channel, drop-oldest, `HostEventRouter::dropped`) and delivered on the first frame a listener exists; they were dropped before. `step` / `has_pending_io` report work while deliverable events are queued (not while no listener exists, so an idle guest does not spin). The queue is cleared on `reload` and `close`.
+- `dispatch_host_event(rt, channel, payload)` is now a compatibility path: inside `step` it enqueues on the session's router (`HostEventRouter::run_active`); outside a step it still calls `__hostEvent` directly. Listener exceptions are reported to `console.error` when present.
+
 ## 0.1.2
 
 - **Breaking**: the `GuestUi` package is removed. The engine-neutral guest UI contract (`GuestUi`, `HostGuestUi`, `ComponentHost`, `GuestEvent`, `lower_event`, `parse_kind`) now lives in `opraying/ui-host/UiGuest`; `ComponentHost::command` takes a `HostArg` and returns `Result[HostRet, HostError]`. `HermesSession` and `HermesUiBridge` use it directly.

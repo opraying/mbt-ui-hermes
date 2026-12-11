@@ -46,6 +46,17 @@ pub let engine_prelude : String =
   #|      if (h !== undefined) h(e[1], e.slice(2));
   #|    }
   #|  };
+  #|  // Host events, in emit order, to the listener installed at delivery time.
+  #|  g.__engineHostEvents = function (batch) {
+  #|    const bus = g.__hostEvent;
+  #|    if (typeof bus !== "function") return;
+  #|    for (const e of batch) {
+  #|      try { bus(e[0], e[1]); } catch (err) {
+  #|        const c = g.console;
+  #|        if (c !== undefined && c !== null && typeof c.error === "function") c.error(err);
+  #|      }
+  #|    }
+  #|  };
   #|  g.__engineFrame = function (now) {
   #|    const q = rafs;
   #|    rafs = [];

@@ -15,6 +15,7 @@ pub struct GuestSession[Node] {
   priv dispose_components : (() -> Unit)?
   priv inspector : ((String) -> Unit)?
   priv cdp_inbox : Array[String]
+  priv host_events : @extension.HostEventRouter
 }
 
 ///|
@@ -158,6 +159,7 @@ pub fn[Node] GuestSession::boot(
     extensions: config.extensions,
     inspector: config.inspector,
     cdp_inbox: [],
+    host_events: @extension.HostEventRouter::new(),
   }
   let ext_ctx : @extension.ExtensionContext = {
     scale: config.scale,
@@ -165,6 +167,7 @@ pub fn[Node] GuestSession::boot(
     app_id: config.app_id,
     cpu_count: config.cpu_count,
     device: config.device,
+    host_events: self.host_events,
   }
   try {
     @ui_bridge.install(vm, self.ui)
@@ -320,6 +323,8 @@ pub fn[Node] GuestSession::reload(
   self.timers.clear()
   self.fired.clear()
   self.frame_requested = false
+  // Queued events belong to the outgoing guest.
+  self.host_events.clear()
   try {
     let v = match payload {
       Some(p) => self.vm.reload(payload=p)
@@ -363,8 +368,57 @@ fn ids_json(ids : Array[Int32]) -> String {
 }
 
 ///|
-/// One frame: clock → kernel events → timers → rAF → microtasks/tasks →
-/// kernel flush + animation step.
+/// The session's host-to-guest event router (also handed to extensions as
+/// `ExtensionContext.host_events`).
+pub fn[Node] GuestSession::host_events(
+  self : GuestSession[Node],
+) -> @extension.HostEventRouter {
+  self.host_events
+}
+
+///|
+/// Queue `globalThis.__hostEvent(channel, payload_json)` for the guest: it is
+/// delivered at the next `step`, before timers and rAF, or buffered until the
+/// guest installs `__hostEvent`. Wake the frame loop after calling.
+pub fn[Node] GuestSession::emit_host_event(
+  self : GuestSession[Node],
+  channel : String,
+  payload_json : String,
+) -> Unit {
+  if !self.closed {
+    self.host_events.emit(channel, payload_json)
+  }
+}
+
+///|
+/// Queued host events can be delivered now (the guest has a listener).
+fn[Node] GuestSession::host_events_deliverable(
+  self : GuestSession[Node],
+) -> Bool {
+  !self.host_events.is_empty() && self.vm.has_function("__hostEvent")
+}
+
+///|
+/// Deliver every queued host event in one JS call, in emit order. Without a
+/// `__hostEvent` listener the queue is kept for a later frame.
+fn[Node] GuestSession::deliver_host_events(
+  self : GuestSession[Node],
+) -> Result[Unit, @HostValue.HostError] {
+  guard self.host_events_deliverable() else { return Ok(()) }
+  let batch = self.host_events
+    .take_all()
+    .map(fn(e) {
+      Json::array([Json::string(e.channel), Json::string(e.payload_json)])
+    })
+  self.call("__engineHostEvents", Json::array([Json::array(batch)]).stringify())
+}
+
+///|
+/// One frame: clock → kernel events → host events → timers → rAF →
+/// extension step + late host events → microtasks/tasks → kernel flush +
+/// animation step. Host events emitted before the frame (extension
+/// `on_begin_frame`, host callbacks) are visible to this frame's timers and
+/// rAF.
 pub fn[Node] GuestSession::step(
   self : GuestSession[Node],
   now_ms : Double,
@@ -372,6 +426,14 @@ pub fn[Node] GuestSession::step(
   if self.closed {
     return Err(@HostValue.HostError::closed("GuestSession is closed"))
   }
+  self.host_events.run_active(fn() { self.step_frame(now_ms) })
+}
+
+///|
+fn[Node] GuestSession::step_frame(
+  self : GuestSession[Node],
+  now_ms : Double,
+) -> Result[Bool, @HostValue.HostError] {
   ignore(self.clock.advance_to(@clock.ms_to_us(now_ms)))
   self.pump_inspector()
   for ext in self.extensions {
@@ -387,6 +449,9 @@ pub fn[Node] GuestSession::step(
       Err(e) => return Err(e)
       Ok(_) => ()
     }
+  }
+  if self.deliver_host_events() is Err(e) {
+    return Err(e)
   }
   if !self.fired.is_empty() {
     let ids = self.fired.copy()
@@ -409,6 +474,10 @@ pub fn[Node] GuestSession::step(
       ext_live = true
     }
   }
+  // Events queued by `on_step_frame` / `dispatch_host_event` this frame.
+  if self.deliver_host_events() is Err(e) {
+    return Err(e)
+  }
   ignore(self.vm.tick()) catch {
     e => return Err(internal(e))
   }
@@ -422,13 +491,16 @@ pub fn[Node] GuestSession::step(
     animating ||
     ext_live ||
     self.frame_requested ||
-    self.kernel.has_active_animations(),
+    self.kernel.has_active_animations() ||
+    self.host_events_deliverable(),
   )
 }
 
 ///|
 pub fn[Node] GuestSession::has_pending_io(self : GuestSession[Node]) -> Bool {
-  if self.vm.has_pending_work() || !self.cdp_inbox.is_empty() {
+  if self.vm.has_pending_work() ||
+    !self.cdp_inbox.is_empty() ||
+    self.host_events_deliverable() {
     return true
   }
   for ext in self.extensions {
@@ -445,6 +517,7 @@ pub fn[Node] GuestSession::close(self : GuestSession[Node]) -> Unit {
     return
   }
   self.closed = true
+  self.host_events.clear()
   self.destroy_extensions()
   self.vm.close()
   self.ui.detach_events()

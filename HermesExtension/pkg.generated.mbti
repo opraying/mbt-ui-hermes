@@ -37,7 +37,27 @@ pub(all) struct ExtensionContext {
   app_id : String
   cpu_count : () -> Int32
   device : @UiHostCore.HostDeviceHub?
+  host_events : HostEventRouter
 }
+
+#derive(Eq)
+pub(all) struct HostEvent {
+  channel : String
+  payload_json : String
+}
+
+pub struct HostEventRouter {
+  // private fields
+}
+pub fn HostEventRouter::clear(Self) -> Unit
+pub fn HostEventRouter::dropped(Self) -> Int32
+pub fn HostEventRouter::emit(Self, String, String) -> Unit
+pub fn HostEventRouter::is_empty(Self) -> Bool
+pub fn HostEventRouter::new(capacity_per_channel? : Int32) -> Self
+pub fn HostEventRouter::pending(Self) -> Int32
+pub fn[T] HostEventRouter::run_active(Self, () -> T) -> T
+pub fn HostEventRouter::take_all(Self) -> Array[HostEvent]
+pub fn HostEventRouter::take_channel(Self, String) -> Array[String]
 
 // Type aliases
 

@@ -19,6 +19,7 @@ import {
   "opraying/ui-hermes/HermesSession" @guest_session,
   "opraying/ui-hermes/HermesExtension" @extension,
   "opraying/hermes/HostSession",
+  "opraying/hermes/HermesRuntime",
   "opraying/ui-host/UiHost",
   "opraying/ui-host/UiHostCore",
   "opraying/ui-host/HostTesting",
