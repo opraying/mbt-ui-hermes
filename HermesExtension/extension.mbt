@@ -2,9 +2,16 @@
 /// Host context passed to `EngineExtension::install` when mounting onto a Hermes session.
 pub(all) struct ExtensionContext {
   scale : Double
+  /// Deprecated: read `device.state().dimensions` (live across resizes) when
+  /// `device` is `Some`. Kept for one version as the fallback for sessions
+  /// booted without a device hub.
   viewport_size : () -> (Double, Double)
   app_id : String
   cpu_count : () -> Int32
+  /// The session's device hub (dimensions, scale, appearance, safe area, ...),
+  /// shared with the ui-host kernel. `None` when the session was booted on a
+  /// kernel without one (`GuestConfig.device` unset).
+  device : @UiHostCore.HostDeviceHub?
 }
 
 ///|

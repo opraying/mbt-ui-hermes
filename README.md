@@ -10,28 +10,36 @@ the other.
 
 | Package | Target | Role |
 | --- | --- | --- |
-| `HermesSession` | native | `GuestSession`: boot a payload, step frames, hot reload, CDP inspector, headless `run_frames` |
-| `HermesUiBridge` | native | Mounts `GuestUi` as `globalThis.__host.ui` |
+| `HermesSession` | native | `GuestSession`: mount/boot a payload on a shared device hub, step frames, hot reload, CDP inspector, headless `run_frames` |
+| `HermesUiBridge` | native | Mounts `opraying/ui-host/UiGuest` as `globalThis.__host.ui` |
 | `HermesExtension` | native | `EngineExtension`: how capabilities are mounted (services, lazy preludes, frame hooks) |
 | `HermesReactive` | native | Native reactive graph (`__hostR`), SH-TS kernel compiled AOT |
-| `GuestUi` | native+js | Engine-neutral guest UI contract and its binding onto `UiHostSession`; pluggable `ComponentHost` |
 | `GuestClock` | native+js | Deterministic virtual clock, timers, I/O completion queue |
 
-`js/reactive/` holds the SH-TS source of `HermesReactive`.
+`js/reactive/` holds the SH-TS source of `HermesReactive`. The engine-neutral guest UI
+contract (`GuestUi`, `HostGuestUi`, `ComponentHost`) is `opraying/ui-host/UiGuest`.
 
 ## Embedding
 
 ```moonbit
-let kernel = @UiHost.UiHostSession::new(host_ops)
-let session = @HermesSession.GuestSession::boot(
-  kernel,
+let hub = @UiHostCore.HostDeviceHub::new(initial=device_state)
+let session = @HermesSession.GuestSession::mount(
+  host_ops,
   payload,
+  device=Some(hub),
   config=@HermesSession.GuestConfig::new(extensions=[...], realm_floor=Some(install_realm)),
   components=Some(install_component_host),
 ).unwrap()
 // each frame:
 ignore(session.step(now_ms))
+// on resize / appearance change:
+hub.apply(Dimensions({ width, height, scale }))
 ```
+
+`mount` creates the `UiHostSession` on the hub (a new one seeded from
+`host_ops.viewport_size` when none is given); extensions read the same hub as
+`ExtensionContext.device`. `boot(kernel, ...)` still takes a kernel built by
+the caller; pass its hub as `GuestConfig.device` to expose it to extensions.
 
 - **Capabilities** are `EngineExtension`s passed in `GuestConfig.extensions`.
 - **Component hosts** (`kit:<Name>` tags) are plugged in with `boot(components=...)`.

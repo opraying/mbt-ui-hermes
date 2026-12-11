@@ -52,7 +52,7 @@ fn arg_json(a : @HostValue.HostArg) -> Json {
 
 ///|
 /// Events as a JSON array of `[node, name, ...args]` tuples.
-pub fn encode_events(evs : Array[@guest_ui.GuestEvent]) -> String {
+pub fn encode_events(evs : Array[@UiGuest.GuestEvent]) -> String {
   let rows : Array[Json] = []
   for e in evs {
     let row : Array[Json] = [
@@ -80,7 +80,7 @@ fn unit_ok(
 ///|
 /// Engine-neutral dispatch: op name + host args → `GuestUi` call.
 pub fn dispatch(
-  ui : &@guest_ui.GuestUi,
+  ui : &@UiGuest.GuestUi,
   op : String,
   args : Array[@HostValue.HostArg],
 ) -> Result[@HostValue.HostRet, @HostValue.HostError] {
@@ -180,7 +180,7 @@ pub fn dispatch(
 /// Mount `GuestUi` as the `ui` capability namespace of a Hermes session.
 pub fn install(
   session : @HostSession.Session,
-  ui : &@guest_ui.GuestUi,
+  ui : &@UiGuest.GuestUi,
 ) -> Unit raise @HermesRuntime.HermesError {
   session.install_cap(
     @HostSession.CapService::system("ui", ui_ops, fn(op, args, _ctx) {

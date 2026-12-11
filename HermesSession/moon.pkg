@@ -1,10 +1,10 @@
 // Hermes guest session on the shared ui-host kernel: VM (opraying/hermes) +
-// GuestUi + virtual clock (GuestClock). No FabricHost, no
+// UiGuest (opraying/ui-host) + virtual clock (GuestClock). No FabricHost, no
 // ToolkitDriver: the platform supplies a `UiHostSession` exactly as it does for
 // pure-native apps, and this session is just another consumer of it.
 import {
   "opraying/host-value/HostValue",
-  "opraying/ui-hermes/GuestUi" @guest_ui,
+  "opraying/ui-host/UiGuest",
   "opraying/ui-hermes/HermesUiBridge" @ui_bridge,
   "opraying/ui-hermes/HermesExtension" @extension,
   "opraying/ui-hermes/HermesReactive" @reactive_kernel,
@@ -12,6 +12,7 @@ import {
   "opraying/hermes/HostSession",
   "opraying/hermes/HermesRuntime",
   "opraying/ui-host/UiHost",
+  "opraying/ui-host/UiHostCore",
 }
 
 import {
@@ -19,6 +20,7 @@ import {
   "opraying/ui-hermes/HermesExtension" @extension,
   "opraying/hermes/HostSession",
   "opraying/ui-host/UiHost",
+  "opraying/ui-host/UiHostCore",
   "opraying/ui-host/HostTesting",
 } for "test"
 

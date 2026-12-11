@@ -10,13 +10,13 @@ cd "${REPO_ROOT}"
 echo "==> [check] native"
 moon check --deny-warn --target native
 
-echo "==> [check] js (GuestClock, GuestUi)"
-moon check --deny-warn --target js GuestClock GuestUi
+echo "==> [check] js (GuestClock)"
+moon check --deny-warn --target js GuestClock
 
 echo "==> [test] native"
 moon test --target native
 
 echo "==> [test] js"
-moon test --target js GuestClock GuestUi
+moon test --target js GuestClock
 
 echo "ui-hermes ci: PASS"

@@ -5,15 +5,15 @@ import {
   "opraying/hermes/HermesRuntime",
   "opraying/hermes/HostSession",
   "opraying/host-value/HostValue",
-  "opraying/ui-hermes/GuestUi",
+  "opraying/ui-host/UiGuest",
 }
 
 // Values
-pub fn dispatch(&@GuestUi.GuestUi, String, Array[@HostValue.HostArg]) -> Result[@HostValue.HostRet, @HostValue.HostError]
+pub fn dispatch(&@UiGuest.GuestUi, String, Array[@HostValue.HostArg]) -> Result[@HostValue.HostRet, @HostValue.HostError]
 
-pub fn encode_events(Array[@GuestUi.GuestEvent]) -> String
+pub fn encode_events(Array[@UiGuest.GuestEvent]) -> String
 
-pub fn install(@HostSession.Session, &@GuestUi.GuestUi) -> Unit raise @HermesRuntime.HermesError
+pub fn install(@HostSession.Session, &@UiGuest.GuestUi) -> Unit raise @HermesRuntime.HermesError
 
 pub let ui_ops : Array[String]
 

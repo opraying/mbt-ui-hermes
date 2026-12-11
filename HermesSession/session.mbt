@@ -3,7 +3,8 @@
 pub struct GuestSession[Node] {
   vm : @HostSession.Session
   kernel : @UiHost.UiHostSession[Node]
-  ui : @guest_ui.HostGuestUi[Node]
+  ui : @UiGuest.HostGuestUi[Node]
+  priv device : @UiHostCore.HostDeviceHub?
   priv clock : @clock.HostClock
   priv timers : Map[Int32, @clock.TimerId]
   priv fired : Array[Int32]
@@ -21,8 +22,14 @@ pub struct GuestSession[Node] {
 pub(all) struct GuestConfig {
   app_id : String
   scale : Double
+  /// Deprecated: extensions should read `ExtensionContext.device` (live
+  /// dimensions). Kept for one version for sessions without a device hub.
   viewport_size : () -> (Double, Double)
   cpu_count : () -> Int32
+  /// Device hub the kernel was created with (`UiHostSession::new(device=hub)`).
+  /// `boot` only hands it to extensions (`ExtensionContext.device`);
+  /// `mount` creates the kernel on it.
+  device : @UiHostCore.HostDeviceHub?
   extensions : Array[@extension.EngineExtension]
   /// Base realm (Web/Node globals) evaluated first on every fresh runtime,
   /// before the engine prelude (which owns timers / rAF / performance).
@@ -40,6 +47,7 @@ pub fn GuestConfig::new(
   scale~ : Double = 1.0,
   viewport_size~ : () -> (Double, Double) = fn() { (0.0, 0.0) },
   cpu_count~ : () -> Int32 = fn() { 1 },
+  device~ : @UiHostCore.HostDeviceHub? = None,
   extensions~ : Array[@extension.EngineExtension] = [],
   realm_floor~ : ((@HermesRuntime.Runtime) -> Unit raise @HermesRuntime.HermesError)? = None,
   reactive~ : Bool = true,
@@ -50,6 +58,7 @@ pub fn GuestConfig::new(
     scale,
     viewport_size,
     cpu_count,
+    device,
     extensions,
     realm_floor,
     reactive,
@@ -120,7 +129,7 @@ pub fn[Node] GuestSession::boot(
   kernel : @UiHost.UiHostSession[Node],
   payload : @HostSession.GuestPayload,
   config~ : GuestConfig = GuestConfig::new(),
-  components~ : ((@guest_ui.HostGuestUi[Node]) -> () -> Unit)? = None,
+  components~ : ((@UiGuest.HostGuestUi[Node]) -> () -> Unit)? = None,
 ) -> Result[GuestSession[Node], @HostValue.HostError] {
   // The CDP agent needs the interpreter (no JIT) to step and pause.
   let hermes_config = if config.inspector is Some(_) {
@@ -131,13 +140,14 @@ pub fn[Node] GuestSession::boot(
   let vm = @HostSession.Session::new(config=hermes_config, root_name="__host") catch {
     e => return Err(internal(e))
   }
-  let ui = @guest_ui.HostGuestUi::new(kernel)
+  let ui = @UiGuest.HostGuestUi::new(kernel)
   // Component hosts (`kit:<Name>`) are plugged in by the embedder.
   let dispose_components = components.map(fn(install) { install(ui) })
   let self : GuestSession[Node] = {
     vm,
     kernel,
     ui,
+    device: config.device,
     dispose_components,
     clock: @clock.HostClock::new(initial_us=0L),
     timers: {},
@@ -154,6 +164,7 @@ pub fn[Node] GuestSession::boot(
     viewport_size: config.viewport_size,
     app_id: config.app_id,
     cpu_count: config.cpu_count,
+    device: config.device,
   }
   try {
     @ui_bridge.install(vm, self.ui)
@@ -208,6 +219,52 @@ pub fn[Node] GuestSession::boot(
     }
   }
   Ok(self)
+}
+
+///|
+/// Build the kernel and boot `payload` the way `NativeSession` is built: the
+/// device hub first (`device`, else `config.device`, else a new hub seeded
+/// from `host_ops.viewport_size`), then `UiHostSession::new(host_ops,
+/// device=hub)`, then `boot`. The kernel and every extension
+/// (`ExtensionContext.device`) share that hub, so platform environment
+/// changes go through `hub.apply(...)` once. The session owns the kernel.
+pub fn[Node] GuestSession::mount(
+  host_ops : @UiHostCore.HostOps[Node],
+  payload : @HostSession.GuestPayload,
+  config~ : GuestConfig = GuestConfig::new(),
+  components~ : ((@UiGuest.HostGuestUi[Node]) -> () -> Unit)? = None,
+  device~ : @UiHostCore.HostDeviceHub? = None,
+) -> Result[GuestSession[Node], @HostValue.HostError] {
+  let hub = match (device, config.device) {
+    (Some(hub), _) | (None, Some(hub)) => hub
+    (None, None) => {
+      let (width, height, scale) = (host_ops.viewport_size)()
+      @UiHostCore.HostDeviceHub::new(initial={
+        ..@UiHostCore.DeviceState::default(),
+        dimensions: { width, height, scale, },
+      })
+    }
+  }
+  let kernel = @UiHost.UiHostSession::new(host_ops, device=hub)
+  let booted = GuestSession::boot(
+    kernel,
+    payload,
+    config={ ..config, device: Some(hub), },
+    components~,
+  )
+  if booted is Err(_) {
+    kernel.dispose()
+  }
+  booted
+}
+
+///|
+/// The device hub shared by the kernel and extensions: always `Some` after
+/// `mount`; after `boot`, whatever `GuestConfig.device` carried.
+pub fn[Node] GuestSession::device_hub(
+  self : GuestSession[Node],
+) -> @UiHostCore.HostDeviceHub? {
+  self.device
 }
 
 ///|
@@ -273,7 +330,7 @@ pub fn[Node] GuestSession::reload(
     e => return Err(internal(e))
   }
   for id in old_ui {
-    ignore(@guest_ui.GuestUi::destroy(self.ui, id))
+    ignore(@UiGuest.GuestUi::destroy(self.ui, id))
   }
   Ok(())
 }
@@ -320,7 +377,7 @@ pub fn[Node] GuestSession::step(
   for ext in self.extensions {
     (ext.on_begin_frame)()
   }
-  let events = @guest_ui.GuestUi::drain_events(self.ui)
+  let events = @UiGuest.GuestUi::drain_events(self.ui)
   if !events.is_empty() {
     match
       self.call(
@@ -355,7 +412,7 @@ pub fn[Node] GuestSession::step(
   ignore(self.vm.tick()) catch {
     e => return Err(internal(e))
   }
-  @guest_ui.GuestUi::flush(self.ui)
+  @UiGuest.GuestUi::flush(self.ui)
   self.pump_inspector()
   let animating = self.kernel.advance_frame_ms(now_ms)
   for ext in self.extensions {

@@ -5,9 +5,10 @@ import {
   "opraying/hermes/HermesRuntime",
   "opraying/hermes/HostSession",
   "opraying/host-value/HostValue",
-  "opraying/ui-hermes/GuestUi",
   "opraying/ui-hermes/HermesExtension",
+  "opraying/ui-host/UiGuest",
   "opraying/ui-host/UiHost",
+  "opraying/ui-host/UiHostCore",
 }
 
 // Values
@@ -32,26 +33,29 @@ pub(all) struct GuestConfig {
   scale : Double
   viewport_size : () -> (Double, Double)
   cpu_count : () -> Int32
+  device : @UiHostCore.HostDeviceHub?
   extensions : Array[@HermesExtension.EngineExtension]
   realm_floor : ((@HermesRuntime.Runtime) -> Unit raise @HermesRuntime.HermesError)?
   reactive : Bool
   inspector : ((String) -> Unit)?
 }
-pub fn GuestConfig::new(app_id? : String, scale? : Double, viewport_size? : () -> (Double, Double), cpu_count? : () -> Int32, extensions? : Array[@HermesExtension.EngineExtension], realm_floor? : ((@HermesRuntime.Runtime) -> Unit raise @HermesRuntime.HermesError)?, reactive? : Bool, inspector? : ((String) -> Unit)?) -> Self
+pub fn GuestConfig::new(app_id? : String, scale? : Double, viewport_size? : () -> (Double, Double), cpu_count? : () -> Int32, device? : @UiHostCore.HostDeviceHub?, extensions? : Array[@HermesExtension.EngineExtension], realm_floor? : ((@HermesRuntime.Runtime) -> Unit raise @HermesRuntime.HermesError)?, reactive? : Bool, inspector? : ((String) -> Unit)?) -> Self
 
 pub struct GuestSession[Node] {
   vm : @HostSession.Session
   kernel : @UiHost.UiHostSession[Node]
-  ui : @GuestUi.HostGuestUi[Node]
+  ui : @UiGuest.HostGuestUi[Node]
   // private fields
 }
-pub fn[Node] GuestSession::boot(@UiHost.UiHostSession[Node], @HostSession.GuestPayload, config? : GuestConfig, components? : ((@GuestUi.HostGuestUi[Node]) -> (() -> Unit))?) -> Result[Self[Node], @HostValue.HostError]
+pub fn[Node] GuestSession::boot(@UiHost.UiHostSession[Node], @HostSession.GuestPayload, config? : GuestConfig, components? : ((@UiGuest.HostGuestUi[Node]) -> (() -> Unit))?) -> Result[Self[Node], @HostValue.HostError]
 pub fn[Node] GuestSession::close(Self[Node]) -> Unit
+pub fn[Node] GuestSession::device_hub(Self[Node]) -> @UiHostCore.HostDeviceHub?
 pub fn[Node] GuestSession::has_pending_io(Self[Node]) -> Bool
 pub fn[Node] GuestSession::idle_wait_ms(Self[Node], Double) -> Double
 pub fn[Node] GuestSession::inspector_receive(Self[Node], String) -> Unit
 pub fn[Node] GuestSession::is_closed(Self[Node]) -> Bool
 pub fn[Node] GuestSession::kernel(Self[Node]) -> @UiHost.UiHostSession[Node]
+pub fn[Node] GuestSession::mount(@UiHostCore.HostOps[Node], @HostSession.GuestPayload, config? : GuestConfig, components? : ((@UiGuest.HostGuestUi[Node]) -> (() -> Unit))?, device? : @UiHostCore.HostDeviceHub?) -> Result[Self[Node], @HostValue.HostError]
 pub fn[Node] GuestSession::reload(Self[Node], payload? : @HostSession.GuestPayload) -> Result[Unit, @HostValue.HostError]
 pub fn[Node] GuestSession::run_frames(Self[Node], frames~ : Int32, frame_ms? : Double, start_ms? : Double, quit_after_ms? : Double?) -> Result[FrameRun, FrameFailure]
 pub fn[Node] GuestSession::step(Self[Node], Double) -> Result[Bool, @HostValue.HostError]

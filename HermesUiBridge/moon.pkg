@@ -1,16 +1,17 @@
-// Hermes binding of the engine-neutral `GuestUi` contract: mounts it as
+// Hermes binding of the engine-neutral `UiGuest` contract (opraying/ui-host):
+// mounts it as
 // `globalThis.__host.ui.*`. No FabricHost, no ToolkitDriver: the guest drives
 // the same `opraying/ui-host` kernel native apps use.
 import {
   "opraying/host-value/HostValue",
-  "opraying/ui-hermes/GuestUi" @guest_ui,
+  "opraying/ui-host/UiGuest",
   "opraying/hermes/HostSession",
   "opraying/hermes/HermesRuntime",
 }
 
 import {
   "opraying/ui-hermes/HermesUiBridge" @ui_bridge,
-  "opraying/ui-hermes/GuestUi" @guest_ui,
+  "opraying/ui-host/UiGuest",
   "opraying/hermes/HostSession",
   "opraying/ui-host/UiHost",
   "opraying/ui-host/UiHostCore",
