@@ -37,8 +37,9 @@ pub(all) struct GuestConfig {
   realm_floor : ((@HermesRuntime.Runtime) -> Unit raise @HermesRuntime.HermesError)?
   reactive : Bool
   inspector : ((String) -> Unit)?
+  now_ms : (() -> Double)?
 }
-pub fn GuestConfig::new(app_id? : String, scale? : Double, cpu_count? : () -> Int32, device? : @UiHostCore.HostDeviceHub?, extensions? : Array[@HermesExtension.EngineExtension], realm_floor? : ((@HermesRuntime.Runtime) -> Unit raise @HermesRuntime.HermesError)?, reactive? : Bool, inspector? : ((String) -> Unit)?) -> Self
+pub fn GuestConfig::new(app_id? : String, scale? : Double, cpu_count? : () -> Int32, device? : @UiHostCore.HostDeviceHub?, extensions? : Array[@HermesExtension.EngineExtension], realm_floor? : ((@HermesRuntime.Runtime) -> Unit raise @HermesRuntime.HermesError)?, reactive? : Bool, inspector? : ((String) -> Unit)?, now_ms? : (() -> Double)?) -> Self
 
 pub struct GuestSession[Node] {
   vm : @HostSession.Session

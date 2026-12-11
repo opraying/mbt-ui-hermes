@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.6
+
+- `GuestConfig.now_ms : (() -> Double)?` (`GuestConfig::new(now_ms~)`): the host's frame clock, in the time base it passes to `step`. When set, the session clock is advanced to it right before the guest script evaluates (`boot` and `reload`), so timers the script arms count from the current time. Before, they counted from the last frame (0 at boot), which lags real time by the mount cost, and fired early (a 300 ms timer after ~145 ms on the iOS shell). Unset keeps the old virtual-clock behaviour (headless and tests).
+
 ## 0.1.5
 
 - The engine prelude ships as Hermes bytecode: `GuestSession::boot` evaluates `engine_prelude_hbc` (compiled from `js/engine_prelude.js`) instead of JS source, so sessions boot on lean Hermes slices (`HERMES_LEAN=1`, no JS parser), which rejected every guest with `JS/TS source evaluation is excluded in -lean slices`. Same bytecode on every slice.

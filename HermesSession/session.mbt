@@ -16,6 +16,7 @@ pub struct GuestSession[Node] {
   priv inspector : ((String) -> Unit)?
   priv cdp_inbox : Array[String]
   priv host_events : @extension.HostEventRouter
+  priv now_ms : (() -> Double)?
 }
 
 ///|
@@ -37,6 +38,11 @@ pub(all) struct GuestConfig {
   /// Chrome DevTools Protocol: attach an inspector before the guest boots;
   /// outbound CDP JSON goes to this sink (the shell's WebSocket).
   inspector : ((String) -> Unit)?
+  /// The host's frame clock, in the time base it passes to `step`. When set,
+  /// the session clock is advanced to it right before the guest script
+  /// evaluates (boot and reload), so timers armed while the script runs count
+  /// from the current time instead of the last frame (or 0 at boot).
+  now_ms : (() -> Double)?
 }
 
 ///|
@@ -49,6 +55,7 @@ pub fn GuestConfig::new(
   realm_floor~ : ((@HermesRuntime.Runtime) -> Unit raise @HermesRuntime.HermesError)? = None,
   reactive~ : Bool = true,
   inspector~ : ((String) -> Unit)? = None,
+  now_ms~ : (() -> Double)? = None,
 ) -> GuestConfig {
   {
     app_id,
@@ -59,6 +66,7 @@ pub fn GuestConfig::new(
     realm_floor,
     reactive,
     inspector,
+    now_ms,
   }
 }
 
@@ -159,6 +167,7 @@ pub fn[Node] GuestSession::boot(
     inspector: config.inspector,
     cdp_inbox: [],
     host_events: @extension.HostEventRouter::new(),
+    now_ms: config.now_ms,
   }
   let ext_ctx : @extension.ExtensionContext = {
     scale: config.scale,
@@ -211,6 +220,7 @@ pub fn[Node] GuestSession::boot(
       // Before boot, so DevTools sees every script the guest parses.
       ignore(vm.attach_cdp())
     }
+    self.sync_clock()
     let r = vm.boot_guest(payload)
     r.release()
     self.pump_inspector()
@@ -326,6 +336,7 @@ pub fn[Node] GuestSession::reload(
   self.frame_requested = false
   // Queued events belong to the outgoing guest.
   self.host_events.clear()
+  self.sync_clock()
   try {
     let v = match payload {
       Some(p) => self.vm.reload(payload=p)
@@ -339,6 +350,16 @@ pub fn[Node] GuestSession::reload(
     ignore(@UiGuest.GuestUi::destroy(self.ui, id))
   }
   Ok(())
+}
+
+///|
+/// Advance the session clock to the host's frame clock (`GuestConfig.now_ms`)
+/// before guest script evaluates; without one the clock waits for `step`.
+fn[Node] GuestSession::sync_clock(self : GuestSession[Node]) -> Unit {
+  match self.now_ms {
+    Some(now) => ignore(self.clock.advance_to(@clock.ms_to_us(now())))
+    None => ()
+  }
 }
 
 ///|

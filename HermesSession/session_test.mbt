@@ -249,3 +249,46 @@ test "engine prelude bytecode matches the linked kit's HBC version" {
     (hbc[11].to_uint() << 24)
   assert_eq(version, @HermesRuntime.hbc_bytecode_version())
 }
+
+///|
+test "GuestConfig.now_ms: timers armed during boot and reload count from the host clock" {
+  let mock = @HostTesting.MockNativeHost::new()
+  let kernel = @UiHost.UiHostSession::new(mock.host_ops())
+  // The host's frame clock reads 250 ms when the script evaluates (the mount
+  // cost), so setTimeout(100) is due at 350, not at 100.
+  let host_now : Ref[Double] = { val: 250.0, }
+  let app =
+    #|const l = __host.ui.create("ui:label");
+    #|__host.ui.setProp(l, "testid", "t");
+    #|__host.ui.setProp(l, "text", "armed@" + __host.clock.now());
+    #|__host.ui.insertBefore(__host.ui.root(), l);
+    #|setTimeout(function () { __host.ui.setProp(l, "text", "fired"); }, 100);
+  let s = @guest_session.GuestSession::boot(
+    kernel,
+    Source(code=app, source_url="test://clock.js", typescript=false),
+    config=@guest_session.GuestConfig::new(now_ms=Some(fn() { host_now.val })),
+  ).unwrap()
+  let _ = s.run_frames(frames=1, start_ms=250.0).unwrap()
+  let l = mock.node_by_testid("t").unwrap()
+  assert_true(mock.prop_of(l, "text") is Some(Text("armed@250")))
+  let _ = s.run_frames(frames=1, start_ms=340.0).unwrap()
+  assert_true(mock.prop_of(l, "text") is Some(Text("armed@250")))
+  let _ = s.run_frames(frames=1, start_ms=350.0).unwrap()
+  assert_true(mock.prop_of(l, "text") is Some(Text("fired")))
+  // Reload long after the last frame: the new script's timer counts from the
+  // reload time, not from the stale frame clock (350).
+  host_now.val = 5000.0
+  match
+    s.reload(
+      payload=Source(code=app, source_url="test://clock.js", typescript=false),
+    ) {
+    Ok(_) => ()
+    Err(e) => fail(e.to_string())
+  }
+  let _ = s.run_frames(frames=1, start_ms=5050.0).unwrap()
+  let l2 = mock.node_by_testid("t").unwrap()
+  assert_true(mock.prop_of(l2, "text") is Some(Text("armed@5000")))
+  let _ = s.run_frames(frames=1, start_ms=5100.0).unwrap()
+  assert_true(mock.prop_of(l2, "text") is Some(Text("fired")))
+  s.close()
+}
