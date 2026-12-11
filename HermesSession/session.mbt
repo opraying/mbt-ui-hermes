@@ -23,13 +23,10 @@ pub struct GuestSession[Node] {
 pub(all) struct GuestConfig {
   app_id : String
   scale : Double
-  /// Deprecated: extensions should read `ExtensionContext.device` (live
-  /// dimensions). Kept for one version for sessions without a device hub.
-  viewport_size : () -> (Double, Double)
   cpu_count : () -> Int32
   /// Device hub the kernel was created with (`UiHostSession::new(device=hub)`).
-  /// `boot` only hands it to extensions (`ExtensionContext.device`);
-  /// `mount` creates the kernel on it.
+  /// `boot` only hands it to extensions (`ExtensionContext.device`), falling
+  /// back to the kernel's own hub when unset; `mount` creates the kernel on it.
   device : @UiHostCore.HostDeviceHub?
   extensions : Array[@extension.EngineExtension]
   /// Base realm (Web/Node globals) evaluated first on every fresh runtime,
@@ -46,7 +43,6 @@ pub(all) struct GuestConfig {
 pub fn GuestConfig::new(
   app_id~ : String = "app",
   scale~ : Double = 1.0,
-  viewport_size~ : () -> (Double, Double) = fn() { (0.0, 0.0) },
   cpu_count~ : () -> Int32 = fn() { 1 },
   device~ : @UiHostCore.HostDeviceHub? = None,
   extensions~ : Array[@extension.EngineExtension] = [],
@@ -57,7 +53,6 @@ pub fn GuestConfig::new(
   {
     app_id,
     scale,
-    viewport_size,
     cpu_count,
     device,
     extensions,
@@ -142,13 +137,17 @@ pub fn[Node] GuestSession::boot(
     e => return Err(internal(e))
   }
   let ui = @UiGuest.HostGuestUi::new(kernel)
+  let device = match config.device {
+    Some(hub) => Some(hub)
+    None => kernel.device_hub()
+  }
   // Component hosts (`kit:<Name>`) are plugged in by the embedder.
   let dispose_components = components.map(fn(install) { install(ui) })
   let self : GuestSession[Node] = {
     vm,
     kernel,
     ui,
-    device: config.device,
+    device,
     dispose_components,
     clock: @clock.HostClock::new(initial_us=0L),
     timers: {},
@@ -163,10 +162,9 @@ pub fn[Node] GuestSession::boot(
   }
   let ext_ctx : @extension.ExtensionContext = {
     scale: config.scale,
-    viewport_size: config.viewport_size,
     app_id: config.app_id,
     cpu_count: config.cpu_count,
-    device: config.device,
+    device,
     host_events: self.host_events,
   }
   try {
@@ -263,7 +261,8 @@ pub fn[Node] GuestSession::mount(
 
 ///|
 /// The device hub shared by the kernel and extensions: always `Some` after
-/// `mount`; after `boot`, whatever `GuestConfig.device` carried.
+/// `mount`; after `boot`, `GuestConfig.device`, else the kernel's own hub
+/// (`UiHostSession::device_hub`), else `None`.
 pub fn[Node] GuestSession::device_hub(
   self : GuestSession[Node],
 ) -> @UiHostCore.HostDeviceHub? {

@@ -33,7 +33,6 @@ pub fn EngineExtension::new(String, install~ : (@HostSession.Session, ExtensionC
 
 pub(all) struct ExtensionContext {
   scale : Double
-  viewport_size : () -> (Double, Double)
   app_id : String
   cpu_count : () -> Int32
   device : @UiHostCore.HostDeviceHub?

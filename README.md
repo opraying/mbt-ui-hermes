@@ -38,8 +38,9 @@ hub.apply(Dimensions({ width, height, scale }))
 
 `mount` creates the `UiHostSession` on the hub (a new one seeded from
 `host_ops.viewport_size` when none is given); extensions read the same hub as
-`ExtensionContext.device`. `boot(kernel, ...)` still takes a kernel built by
-the caller; pass its hub as `GuestConfig.device` to expose it to extensions.
+`ExtensionContext.device`. `boot(kernel, ...)` takes a kernel built by the
+caller and uses its hub (`UiHostSession::device_hub`) unless
+`GuestConfig.device` names another one.
 
 - **Capabilities** are `EngineExtension`s passed in `GuestConfig.extensions`.
 - **Host events**: extensions emit on `ExtensionContext.host_events` (usually from `on_begin_frame`), embedders on `GuestSession::emit_host_event`. Each `step` delivers them to `globalThis.__hostEvent(channel, payload)` in emit order, after UI events and before timers and rAF; while the guest has no `__hostEvent` they are buffered (256 per channel, oldest dropped first). `dispatch_host_event(rt, ...)` enqueues on the stepping session's router.

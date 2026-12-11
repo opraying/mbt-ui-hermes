@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.4
+
+- **Breaking**: `GuestConfig.viewport_size` (and the `GuestConfig::new(viewport_size~)` argument) and `ExtensionContext.viewport_size` are removed, as announced in 0.1.2. Read live dimensions from the device hub (`ExtensionContext.device` / `GuestSession::device_hub()`: `hub.state().dimensions`).
+- `GuestSession::boot` on an existing kernel falls back to the kernel's own hub (`UiHostSession::device_hub`) when `GuestConfig.device` is unset, so `GuestSession::device_hub()` and `ExtensionContext.device` are `Some` whenever the kernel was created with `device=`.
+- Requires `opraying/ui-host@0.1.22`.
+
 ## 0.1.3
 
 - Host-event router: `HostEventRouter` (`HermesExtension`), one per `GuestSession`, handed to extensions as `ExtensionContext.host_events` (**breaking** only for code that builds `ExtensionContext` with a struct literal) and exposed as `GuestSession::host_events()` / `GuestSession::emit_host_event(channel, payload_json)`.

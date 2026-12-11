@@ -115,7 +115,7 @@ test "mount: kernel and extensions share one device hub" {
 }
 
 ///|
-test "mount: an explicit hub wins; boot forwards config.device or None" {
+test "mount: an explicit hub wins; boot forwards config.device, the kernel's hub, or None" {
   let hub = @UiHostCore.HostDeviceHub::new()
   let seen : Ref[@extension.ExtensionContext?] = { val: None, }
   let mock = @HostTesting.MockNativeHost::new()
@@ -136,4 +136,21 @@ test "mount: an explicit hub wins; boot forwards config.device or None" {
   assert_true(plain.device_hub() is None)
   assert_true(seen.val.unwrap().device is None)
   plain.close()
+  // Booted on an existing kernel that owns a hub: the session reuses it.
+  let kernel_hub = @UiHostCore.HostDeviceHub::new()
+  let on_kernel = @guest_session.GuestSession::boot(
+    @UiHost.UiHostSession::new(
+      @HostTesting.MockNativeHost::new().host_ops(),
+      device=kernel_hub,
+    ),
+    Source(code="", source_url="test://empty.js", typescript=false),
+    config=@guest_session.GuestConfig::new(extensions=[device_probe(seen)]),
+  ).unwrap()
+  assert_true(
+    on_kernel.device_hub() is Some(d) && physical_equal(d, kernel_hub),
+  )
+  assert_true(
+    seen.val.unwrap().device is Some(d) && physical_equal(d, kernel_hub),
+  )
+  on_kernel.close()
 }
