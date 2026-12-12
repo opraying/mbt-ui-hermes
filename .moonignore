@@ -20,7 +20,9 @@
 /examples/
 /bench/
 /tests/
-# scripts/prebuild.mjs is declared in moon.mod and must ship with the package.
+# scripts/prebuild.mbtx is declared in moon.mod and must ship with the package
+# (pure MoonBit, run by moon itself; no node needed by consumers).
+/scripts/_build/
 /scripts/check-fmt.sh
 /scripts/ci.sh
 /scripts/gen-prelude-hbc.sh

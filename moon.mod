@@ -36,5 +36,5 @@ import {
 }
 
 options(
-  "--moonbit-unstable-prebuild": "scripts/prebuild.mjs",
+  "--moonbit-unstable-prebuild": "scripts/prebuild.mbtx",
 )

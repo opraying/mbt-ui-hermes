@@ -1,0 +1,490 @@
+----
+import {
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+  "moonbitlang/core/async/fs",
+}
+----
+
+///|
+/// Prebuild hook for opraying/ui-hermes (`moon.mod`:
+/// "--moonbit-unstable-prebuild"), pure MoonBit: moon compiles and runs it, so
+/// consumers need no Node.js.
+///
+/// Resolves `HermesRuntime/include` (containing `hermes/VM/static_h.h`)
+/// across both `moon.work` sibling/override checkouts and `.mooncakes`
+/// registry layouts, exporting `HERMES_INCLUDE_FLAGS` for
+/// `HermesReactive/moon.pkg` (`build.HERMES_INCLUDE_FLAGS`).
+/// Zero writes to the module root; zero hardcoded machine paths.
+///
+/// stdout carries exactly one JSON object; diagnostics belong on stderr.
+async fn main {
+  let backend = js_trim(env_or_empty("MOON_BACKEND")).to_lower()
+  let backend = if backend == "" { "native" } else { backend }
+  let mbt_target = js_trim(env_or_empty("MBT_TARGET")).to_lower()
+  if (backend != "native" && backend != "llvm") ||
+    mbt_target == "js" ||
+    mbt_target == "wasm" ||
+    mbt_target == "wasm-gc" {
+    emit("")
+    return
+  }
+  let root = module_root_resolved()
+  match resolve_hermes_include(root) {
+    Some(inc) => emit("-I" + quote_if_needed(inc))
+    None => emit("-I.mooncakes/opraying/hermes/HermesRuntime/include")
+  }
+}
+
+///|
+fn emit(include_flags : String) -> Unit {
+  let out : Json = {
+    "vars": { "HERMES_INCLUDE_FLAGS": Json::string(include_flags) },
+    "link_configs": [],
+  }
+  println(out.stringify())
+}
+
+///|
+fn quote_if_needed(p : String) -> String {
+  let norm = p.replace_all(old="\\", new="/")
+  if norm.contains(" ") {
+    "\"\{norm}\""
+  } else {
+    norm
+  }
+}
+
+///|
+async fn has_header(dir : String) -> Bool {
+  dir != "" && path_exists(join_all([dir, "hermes", "VM", "static_h.h"]))
+}
+
+///|
+async fn read_moon_mod_name(mod_file : String) -> String? {
+  match read_text_opt(mod_file) {
+    Some(text) => find_module_name(text)
+    None => None
+  }
+}
+
+///|
+/// Strings inside the first `members = [ ... ]` of a moon.work file
+/// (`/members\s*=\s*\[(.*?)\]/s` then `/"([^"]+)"/g`).
+async fn parse_moon_work_members(work_file : String) -> Array[String] {
+  guard read_text_opt(work_file) is Some(text) else { return [] }
+  let chars = text.to_array()
+  let n = chars.length()
+  let kw = "members".to_array()
+  for i in 0..<n {
+    if i + kw.length() > n {
+      break
+    }
+    let mut hit = true
+    for k in 0..<kw.length() {
+      if chars[i + k] != kw[k] {
+        hit = false
+        break
+      }
+    }
+    if !hit {
+      continue
+    }
+    let mut j = i + kw.length()
+    while j < n && is_js_space(chars[j]) {
+      j += 1
+    }
+    if j >= n || chars[j] != '=' {
+      continue
+    }
+    j += 1
+    while j < n && is_js_space(chars[j]) {
+      j += 1
+    }
+    if j >= n || chars[j] != '[' {
+      continue
+    }
+    let start = j + 1
+    let mut end = start
+    while end < n && chars[end] != ']' {
+      end += 1
+    }
+    if end >= n {
+      continue
+    }
+    return quoted_strings(chars[start:end])
+  }
+  []
+}
+
+///|
+fn quoted_strings(body : ArrayView[Char]) -> Array[String] {
+  let out = []
+  let n = body.length()
+  let mut i = 0
+  while i < n {
+    if body[i] != '"' {
+      i += 1
+      continue
+    }
+    let mut j = i + 1
+    while j < n && body[j] != '"' {
+      j += 1
+    }
+    if j >= n {
+      break
+    }
+    if j == i + 1 {
+      // `""` cannot match `"[^"]+"`; retry from the closing quote.
+      i += 1
+      continue
+    }
+    out.push(String::from_array(body[i + 1:j]))
+    i = j + 1
+  }
+  out
+}
+
+///|
+async fn resolve_hermes_include(root : String) -> String? {
+  // 1. Explicit env override
+  let env_dir = js_trim(env_or_empty("HERMES_INCLUDE_DIR"))
+  if has_header(env_dir) {
+    return Some(resolve([env_dir]))
+  }
+  // 2. Active MOON_WORK workspace file
+  let moon_work = js_trim(env_or_empty("MOON_WORK"))
+  if moon_work != "" &&
+    moon_work != "off" &&
+    moon_work != "auto" &&
+    path_exists(moon_work) {
+    let work_base = dirname(resolve([moon_work]))
+    for rel in parse_moon_work_members(moon_work) {
+      let member_dir = resolve([work_base, rel])
+      if read_moon_mod_name(join_all([member_dir, "moon.mod"])) ==
+        Some("opraying/hermes") {
+        let inc = join_all([member_dir, "HermesRuntime", "include"])
+        if has_header(inc) {
+          return Some(inc)
+        }
+      }
+    }
+  }
+  // 3. Sibling checkout (e.g. ../mbt-hermes)
+  let sibling = resolve([root, "..", "mbt-hermes", "HermesRuntime", "include"])
+  if has_header(sibling) {
+    return Some(sibling)
+  }
+  // 4. Walk upward from the module root and cwd for
+  //    .mooncakes/opraying/hermes/HermesRuntime/include
+  for seed in [root, resolve(["."])] {
+    let mut cur = seed
+    for _depth in 0..<7 {
+      let cand = join_all([
+        cur, ".mooncakes", "opraying", "hermes", "HermesRuntime", "include",
+      ])
+      if has_header(cand) {
+        return Some(cand)
+      }
+      let parent = parent_dir(cur)
+      if parent == cur {
+        break
+      }
+      cur = parent
+    }
+  }
+  None
+}
+
+///|
+/// Absolute, symlink-free module root (the Node hook anchored on its own
+/// realpath'd script location; moon passes MOON_MOD for the module being
+/// prebuilt, also for registry deps, and runs with cwd = module root).
+async fn module_root_resolved() -> String {
+  let root = resolve([module_root()])
+  @fs.realpath(root) catch {
+    _ => root
+  }
+}
+
+///|
+fn current_dir() -> String {
+  to_slash(@env.current_dir().unwrap_or("/"))
+}
+
+///|
+/// On Windows treat `\` as a separator; paths are kept in `/` form (the
+/// emitted flag is `/`-normalized anyway).
+fn to_slash(p : String) -> String {
+  if is_windows_host() {
+    p.replace_all(old="\\", new="/")
+  } else {
+    p
+  }
+}
+
+///|
+/// Root prefix of a `/`-form path: `/`, `C:/`, `C:` or "".
+fn path_root(p : String) -> String {
+  let chars = p.to_array()
+  if chars.length() > 0 && chars[0] == '/' {
+    return "/"
+  }
+  if is_windows_host() &&
+    chars.length() >= 2 &&
+    chars[1] == ':' &&
+    chars[0].is_ascii_alphabetic() {
+    if chars.length() >= 3 && chars[2] == '/' {
+      return String::from_array(chars[0:3])
+    }
+    return String::from_array(chars[0:2])
+  }
+  ""
+}
+
+///|
+fn is_absolute(p : String) -> Bool {
+  let root = path_root(p)
+  root == "/" || root.has_suffix("/")
+}
+
+///|
+/// Lexical normalization in the style of Node's `path.normalize`.
+fn normalize(p : String, keep_trailing~ : Bool) -> String {
+  let root = path_root(p)
+  let rest = String::from_array(p.to_array()[root.length():])
+  let abs = root.has_suffix("/")
+  let segs : Array[String] = []
+  for seg in rest.split("/") {
+    let seg = seg.to_owned()
+    if seg == "" || seg == "." {
+      continue
+    }
+    if seg == ".." {
+      if segs.length() > 0 && segs[segs.length() - 1] != ".." {
+        ignore(segs.pop())
+      } else if !abs {
+        segs.push("..")
+      }
+      continue
+    }
+    segs.push(seg)
+  }
+  let mut out = root + segs.join("/")
+  if out == "" {
+    out = "."
+  }
+  if keep_trailing && p.has_suffix("/") && !out.has_suffix("/") {
+    out = out + "/"
+  }
+  out
+}
+
+///|
+/// Node's `path.dirname` on an absolute normalized path, stopping at the root.
+fn parent_dir(p : String) -> String {
+  let root = path_root(p)
+  if p.length() <= root.length() {
+    return p
+  }
+  let d = dirname(p)
+  if d.length() < root.length() {
+    root
+  } else {
+    d
+  }
+}
+
+///|
+/// Node's `path.join`.
+fn join_all(parts : Array[String]) -> String {
+  let nonempty = parts.map(to_slash).filter(fn(s) { s != "" })
+  if nonempty.length() == 0 {
+    return "."
+  }
+  normalize(nonempty.join("/"), keep_trailing=true)
+}
+
+///|
+/// Node's `path.resolve`.
+fn resolve(parts : Array[String]) -> String {
+  let acc : Array[String] = []
+  let mut abs = false
+  let mut i = parts.length() - 1
+  while i >= 0 && !abs {
+    let p = to_slash(parts[i])
+    if p != "" {
+      acc.insert(0, p)
+      abs = is_absolute(p)
+    }
+    i -= 1
+  }
+  if !abs {
+    acc.insert(0, current_dir())
+  }
+  normalize(acc.join("/"), keep_trailing=false)
+}
+
+///|
+/// JavaScript `\s` / `String.prototype.trim` whitespace (ASCII plus the
+/// Unicode space separators, BOM and line/paragraph separators).
+fn is_js_space(c : Char) -> Bool {
+  match c {
+    ' ' | '\t' | '\n' | '\r' | '\u{0B}' | '\u{0C}' => true
+    '\u{A0}' | '\u{1680}' | '\u{2028}' | '\u{2029}' | '\u{202F}' => true
+    '\u{205F}' | '\u{3000}' | '\u{FEFF}' => true
+    _ => c >= '\u{2000}' && c <= '\u{200A}'
+  }
+}
+
+///|
+fn js_trim(s : String) -> String {
+  let chars = s.to_array()
+  let mut start = 0
+  let mut end = chars.length()
+  while start < end && is_js_space(chars[start]) {
+    start += 1
+  }
+  while end > start && is_js_space(chars[end - 1]) {
+    end -= 1
+  }
+  String::from_array(chars[start:end])
+}
+
+///|
+/// `process.env.NAME || ""`: unset and empty are the same.
+fn env_or_empty(name : String) -> String {
+  @env.get_env_var(name).unwrap_or("")
+}
+
+///|
+/// Matches `name\s*=\s*"([^"]+)"` starting exactly at `i`.
+fn match_name_at(chars : Array[Char], i : Int32) -> String? {
+  let n = chars.length()
+  let kw = ['n', 'a', 'm', 'e']
+  if i + 4 > n {
+    return None
+  }
+  for k in 0..<4 {
+    if chars[i + k] != kw[k] {
+      return None
+    }
+  }
+  let mut j = i + 4
+  while j < n && is_js_space(chars[j]) {
+    j += 1
+  }
+  if j >= n || chars[j] != '=' {
+    return None
+  }
+  j += 1
+  while j < n && is_js_space(chars[j]) {
+    j += 1
+  }
+  if j >= n || chars[j] != '"' {
+    return None
+  }
+  let start = j + 1
+  let mut end = start
+  while end < n && chars[end] != '"' {
+    end += 1
+  }
+  if end >= n || end == start {
+    return None
+  }
+  Some(String::from_array(chars[start:end]))
+}
+
+///|
+/// First match of `/^\s*name\s*=\s*"([^"]+)"/m` (line-anchored).
+fn find_module_name(text : String) -> String? {
+  let chars = text.to_array()
+  for i in 0..<chars.length() {
+    if i == 0 ||
+      chars[i - 1] == '\n' ||
+      chars[i - 1] == '\r' ||
+      chars[i - 1] == '\u{2028}' ||
+      chars[i - 1] == '\u{2029}' {
+      let mut j = i
+      while j < chars.length() && is_js_space(chars[j]) {
+        j += 1
+      }
+      if match_name_at(chars, j) is Some(name) {
+        return Some(name)
+      }
+    }
+  }
+  None
+}
+
+///|
+async fn path_exists(p : String) -> Bool {
+  @fs.exists(p) catch {
+    _ => false
+  }
+}
+
+///|
+async fn read_text_opt(p : String) -> String? {
+  Some(@fs.read_text(p)) catch {
+    _ => None
+  }
+}
+
+///|
+/// Module root: `dirname(MOON_MOD)` (moon passes the absolute path of the
+/// moon.mod being prebuilt, also for registry deps), else the cwd, which moon
+/// sets to the module root.
+async fn module_root() -> String {
+  let moon_mod = env_or_empty("MOON_MOD")
+  if moon_mod != "" {
+    let dir = dirname(moon_mod)
+    if path_exists(join(dir, "moon.mod")) {
+      return dir
+    }
+  }
+  @env.current_dir().unwrap_or(".")
+}
+
+///|
+fn is_sep(c : Char) -> Bool {
+  c == '/' || (is_windows_host() && c == '\\')
+}
+
+///|
+fn is_windows_host() -> Bool {
+  match @env.get_env_var("MOON_HOST_OS") {
+    Some(os) => os == "windows"
+    None => @env.get_env_var("OS") == Some("Windows_NT")
+  }
+}
+
+///|
+fn dirname(p : String) -> String {
+  let chars = p.to_array()
+  let mut end = chars.length()
+  while end > 1 && is_sep(chars[end - 1]) {
+    end -= 1
+  }
+  while end > 0 && !is_sep(chars[end - 1]) {
+    end -= 1
+  }
+  if end == 0 {
+    return "."
+  }
+  while end > 1 && is_sep(chars[end - 1]) {
+    end -= 1
+  }
+  String::from_array(chars[0:end])
+}
+
+///|
+fn join(a : String, b : String) -> String {
+  if a == "" {
+    b
+  } else if a.has_suffix("/") || (is_windows_host() && a.has_suffix("\\")) {
+    a + b
+  } else {
+    a + "/" + b
+  }
+}
