@@ -11,7 +11,7 @@ options(
   "native-stub": [ "reactive_typed.generated.c", "reactive_register.c" ],
   link: {
     "native": {
-      "stub-cc-flags": "-O2 -DNDEBUG -I.mooncakes/opraying/hermes/HermesRuntime/include -I../.mooncakes/opraying/hermes/HermesRuntime/include -I../../.mooncakes/opraying/hermes/HermesRuntime/include -I../../../.mooncakes/opraying/hermes/HermesRuntime/include -I../../../../.mooncakes/opraying/hermes/HermesRuntime/include",
+      "stub-cc-flags": "-O2 -DNDEBUG ${build.HERMES_INCLUDE_FLAGS}",
     },
   },
 )

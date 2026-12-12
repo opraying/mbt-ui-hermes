@@ -34,3 +34,7 @@ import {
   "opraying/host-value@0.1.0",
   "opraying/ui-host@0.1.22",
 }
+
+options(
+  "--moonbit-unstable-prebuild": "scripts/prebuild.mjs",
+)
