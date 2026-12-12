@@ -5,6 +5,8 @@ import {
   "opraying/hermes/HermesRuntime",
 }
 
+pkgtype(kind: "library")
+
 supported_targets = "native"
 
 options(
