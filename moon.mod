@@ -4,7 +4,7 @@
 
 name = "opraying/ui-hermes"
 
-version = "0.1.6"
+version = "0.1.8"
 
 repository = "https://github.com/opraying/mbt-ui-hermes"
 
@@ -30,11 +30,11 @@ supported_targets = "native+js"
 description = "Hermes JS engine host on opraying/ui-host: GuestSession (mount/boot on a shared device hub, frame step, reload, CDP inspector) over the opraying/ui-host UiGuest contract, capability extension protocol, native reactive kernel (__hostR), and a deterministic guest clock."
 
 import {
-  "opraying/hermes@0.2.1",
-  "opraying/host-value@0.1.0",
-  "opraying/ui-host@0.1.22",
+  "opraying/hermes@0.2.3",
+  "opraying/host-value@0.3.0",
+  "opraying/ui-host@0.1.68",
 }
 
 options(
-  "--moonbit-unstable-prebuild": "scripts/prebuild.mjs",
+  "--moonbit-unstable-prebuild": "scripts/prebuild.mbtx",
 )
