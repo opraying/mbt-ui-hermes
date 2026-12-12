@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.7] - 2026-12-12
+
+_Changes since `743819c3c63d4015780b8152e2bced10e19f562f`_
+
+### Bug Fixes
+
+- fix(package): ship scripts/prebuild.mjs in the published module (`55bccc2`)
+
 ## [0.1.6] - 2026-12-12
 
 _Milestone m0: pin-update, unpublished._
@@ -45,3 +53,4 @@ _Milestone m0: pin-update, unpublished._
 ## 0.1.0
 
 - Initial release. `HermesSession` (boot, step, reload, CDP inspector, `run_frames`), `HermesUiBridge`, `HermesExtension`, `HermesReactive`, `GuestUi` (native+js), `GuestClock` (native+js).
+
