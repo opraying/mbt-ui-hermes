@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.9] - 2026-12-12
+
+_Changes since `f3bfa9103809e1f6ce2a6037c57e4ed6cb1bec76`_
+
+### Bug Fixes
+
+- fix(package): ship only packages and standard docs (#2) (`52ff6a4`)
+
 ## [0.1.8] - 2026-12-12
 
 _Changes since `3281d58882b7bf56e3235c3c5c6c59baddc0465e`_
@@ -61,5 +69,6 @@ _Milestone m0: pin-update, unpublished._
 ## 0.1.0
 
 - Initial release. `HermesSession` (boot, step, reload, CDP inspector, `run_frames`), `HermesUiBridge`, `HermesExtension`, `HermesReactive`, `GuestUi` (native+js), `GuestClock` (native+js).
+
 
 
