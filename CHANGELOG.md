@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.8] - 2026-12-12
+
+_Changes since `3281d58882b7bf56e3235c3c5c6c59baddc0465e`_
+
+### Performance & Refactors
+
+- refactor(prebuild): port prebuild hook to MoonBit (.mbtx), drop the node dependency (`e0106c5`)
+
 ## [0.1.7] - 2026-12-12
 
 _Changes since `743819c3c63d4015780b8152e2bced10e19f562f`_
@@ -53,4 +61,5 @@ _Milestone m0: pin-update, unpublished._
 ## 0.1.0
 
 - Initial release. `HermesSession` (boot, step, reload, CDP inspector, `run_frames`), `HermesUiBridge`, `HermesExtension`, `HermesReactive`, `GuestUi` (native+js), `GuestClock` (native+js).
+
 
