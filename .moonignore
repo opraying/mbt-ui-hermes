@@ -20,6 +20,11 @@
 /examples/
 /bench/
 /tests/
-/scripts/
+# scripts/prebuild.mjs is declared in moon.mod and must ship with the package.
+/scripts/check-fmt.sh
+/scripts/ci.sh
+/scripts/gen-prelude-hbc.sh
+/scripts/pack-sdk.sh
+/scripts/setup-env.sh
 /flake.nix
 /flake.lock
