@@ -1,6 +1,6 @@
-// Ring-0 pure MoonBit deterministic HostClock, TimerQueue, and FIFO IoCompletionQueue (`native+js`, zero FFI).
+// Re-export Ring-0 HostClock, TimerId, and ms_to_us from opraying/ui-host/HostClock (`native+js`).
 import {
-  "moonbitlang/core/debug",
+  "opraying/ui-host/HostClock" @host_clock,
 }
 
 import {
