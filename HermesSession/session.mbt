@@ -134,6 +134,7 @@ pub fn[Node] GuestSession::boot(
   payload : @HostSession.GuestPayload,
   config~ : GuestConfig = GuestConfig::new(),
   components~ : ((@UiGuest.HostGuestUi[Node]) -> () -> Unit)? = None,
+  setup_session~ : ((@UiHost.UiHostSession[Node]) -> Unit)? = None,
 ) -> Result[GuestSession[Node], @HostValue.HostError] {
   // The CDP agent needs the interpreter (no JIT) to step and pause.
   let hermes_config = if config.inspector is Some(_) {
@@ -143,6 +144,10 @@ pub fn[Node] GuestSession::boot(
   }
   let vm = @HostSession.Session::new(config=hermes_config, root_name="__host") catch {
     e => return Err(internal(e))
+  }
+  match setup_session {
+    Some(setup) => setup(kernel)
+    None => ()
   }
   let ui = @UiGuest.HostGuestUi::new(kernel)
   let device = match config.device {
@@ -246,6 +251,7 @@ pub fn[Node] GuestSession::mount(
   payload : @HostSession.GuestPayload,
   config~ : GuestConfig = GuestConfig::new(),
   components~ : ((@UiGuest.HostGuestUi[Node]) -> () -> Unit)? = None,
+  setup_session~ : ((@UiHost.UiHostSession[Node]) -> Unit)? = None,
   device~ : @UiHostCore.HostDeviceHub? = None,
 ) -> Result[GuestSession[Node], @HostValue.HostError] {
   let hub = match (device, config.device) {
@@ -264,6 +270,7 @@ pub fn[Node] GuestSession::mount(
     payload,
     config={ ..config, device: Some(hub), },
     components~,
+    setup_session~,
   )
   if booted is Err(_) {
     kernel.dispose()

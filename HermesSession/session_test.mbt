@@ -292,3 +292,37 @@ test "GuestConfig.now_ms: timers armed during boot and reload count from the hos
   assert_true(mock.prop_of(l2, "text") is Some(Text("fired")))
   s.close()
 }
+
+///|
+test "GuestSession::mount invokes setup_session before evaluating the guest script" {
+  let mock = @HostTesting.MockNativeHost::new(
+    viewport_w=320.0,
+    viewport_h=200.0,
+  )
+  let ops = mock.host_ops()
+  let setup_ran : Ref[Bool] = { val: false, }
+  let custom_created : Ref[Bool] = { val: false, }
+  let s = @guest_session.GuestSession::mount(
+    ops,
+    Source(
+      code="const p = __host.ui.create('ui:custom:probe_box'); __host.ui.setProp(p, 'testid', 'probe'); __host.ui.insertBefore(__host.ui.root(), p);",
+      source_url="test://setup_session.js",
+      typescript=false,
+    ),
+    setup_session=Some(fn(k) {
+      setup_ran.val = true
+      k.define_view(
+        "probe_box",
+        @UiHostCore.HostCustomViewSpec::make(create=fn() {
+          custom_created.val = true
+          (ops.create_node)(Custom("probe_box"))
+        }),
+      )
+    }),
+  ).unwrap()
+  assert_true(setup_ran.val)
+  assert_true(custom_created.val)
+  let _ = s.run_frames(frames=1, frame_ms=16.0).unwrap()
+  assert_true(mock.node_by_testid("probe") is Some(_))
+  s.close()
+}
