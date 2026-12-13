@@ -214,8 +214,7 @@ pub fn[Node] GuestSession::boot(
         Err(e) => Err(e)
       }
       if installed is Err(msg) {
-        self.destroy_extensions()
-        vm.close()
+        self.cleanup_failed_boot()
         return Err(
           @HostValue.HostError::internal("extension \{ext.cap_name}: \{msg}"),
         )
@@ -231,12 +230,22 @@ pub fn[Node] GuestSession::boot(
     self.pump_inspector()
   } catch {
     e => {
-      self.destroy_extensions()
-      vm.close()
+      self.cleanup_failed_boot()
       return Err(internal(e))
     }
   }
   Ok(self)
+}
+
+///|
+fn[Node] GuestSession::cleanup_failed_boot(self : GuestSession[Node]) -> Unit {
+  self.destroy_extensions()
+  self.ui.detach_events()
+  match self.dispose_components {
+    Some(dispose) => dispose()
+    None => ()
+  }
+  self.vm.close()
 }
 
 ///|

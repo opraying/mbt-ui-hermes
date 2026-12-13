@@ -326,3 +326,33 @@ test "GuestSession::mount invokes setup_session before evaluating the guest scri
   assert_true(mock.node_by_testid("probe") is Some(_))
   s.close()
 }
+
+///|
+test "GuestSession::boot cleans up components and detaches ui events on script failure" {
+  let mock = @HostTesting.MockNativeHost::new(
+    viewport_w=320.0,
+    viewport_h=200.0,
+  )
+  let kernel = @UiHost.UiHostSession::new(mock.host_ops())
+  let comp_disposed = Ref(false)
+  let ext_destroyed = Ref(false)
+  let bad_ext = @extension.EngineExtension::new(
+    "probe_ext",
+    install=fn(_s, _c) { Ok(()) },
+    on_destroy=fn() { ext_destroyed.val = true },
+  )
+  let res = @guest_session.GuestSession::boot(
+    kernel,
+    Source(
+      code="throw new Error('boot crash')",
+      source_url="test://crash.js",
+      typescript=false,
+    ),
+    config=@guest_session.GuestConfig::new(extensions=[bad_ext]),
+    components=Some(fn(_ui) { fn() { comp_disposed.val = true } }),
+  )
+  assert_true(res is Err({ code: Internal, .. }))
+  assert_true(ext_destroyed.val)
+  assert_true(comp_disposed.val)
+  kernel.dispose()
+}
