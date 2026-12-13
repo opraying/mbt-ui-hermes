@@ -154,3 +154,40 @@ test "mount: an explicit hub wins; boot forwards config.device, the kernel's hub
   )
   on_kernel.close()
 }
+
+///|
+test "boot failure destroys only previously installed extensions in reverse order" {
+  let log : Array[String] = []
+  let ext0 = @extension.EngineExtension::new(
+    "ext0",
+    install=fn(_vm, _ctx) {
+      log.push("install0")
+      Ok(())
+    },
+    on_destroy=fn() { log.push("destroy0") },
+  )
+  let ext1 = @extension.EngineExtension::new(
+    "ext1",
+    install=fn(_vm, _ctx) {
+      log.push("install1_fail")
+      Err("boom")
+    },
+    on_destroy=fn() { log.push("destroy1") },
+  )
+  let ext2 = @extension.EngineExtension::new(
+    "ext2",
+    install=fn(_vm, _ctx) {
+      log.push("install2")
+      Ok(())
+    },
+    on_destroy=fn() { log.push("destroy2") },
+  )
+  let mock = @HostTesting.MockNativeHost::new()
+  let res = @guest_session.GuestSession::mount(
+    mock.host_ops(),
+    Source(code="", source_url="test://fail.js", typescript=false),
+    config=@guest_session.GuestConfig::new(extensions=[ext0, ext1, ext2]),
+  )
+  assert_true(res is Err(_))
+  assert_eq(log, ["install0", "install1_fail", "destroy0"])
+}

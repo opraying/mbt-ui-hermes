@@ -12,6 +12,7 @@ pub struct GuestSession[Node] {
   priv mut frame_requested : Bool
   priv mut closed : Bool
   priv extensions : Array[@extension.EngineExtension]
+  priv mut installed_ext_count : Int32
   priv dispose_components : (() -> Unit)?
   priv inspector : ((String) -> Unit)?
   priv cdp_inbox : Array[String]
@@ -169,6 +170,7 @@ pub fn[Node] GuestSession::boot(
     frame_requested: false,
     closed: false,
     extensions: config.extensions,
+    installed_ext_count: 0,
     inspector: config.inspector,
     cdp_inbox: [],
     host_events: @extension.HostEventRouter::new(),
@@ -219,6 +221,7 @@ pub fn[Node] GuestSession::boot(
           @HostValue.HostError::internal("extension \{ext.cap_name}: \{msg}"),
         )
       }
+      self.installed_ext_count += 1
     }
     if config.inspector is Some(_) {
       // Before boot, so DevTools sees every script the guest parses.
@@ -329,10 +332,12 @@ fn[Node] GuestSession::pump_inspector(self : GuestSession[Node]) -> Unit {
 }
 
 ///|
-/// Hot reload in place: extensions drop per-guest state, timers are
-/// cancelled, the VM swaps to `payload` (or the last one) with caps and
-/// preludes replayed, then the previous guest's UI is destroyed. If the new
-/// payload fails to boot, the running VM and its UI stay live.
+/// Hot reload in place: extensions and timers are reset (`on_reload()` runs and
+/// active timers/queued events are cleared) before the VM swaps to `payload`
+/// (or the last one) with caps and preludes replayed; then the previous
+/// guest's UI is destroyed. If the new payload fails to boot, the running VM
+/// instance and old UI tree stay live (though per-guest timers/extensions were
+/// already reset).
 pub fn[Node] GuestSession::reload(
   self : GuestSession[Node],
   payload? : @HostSession.GuestPayload,
@@ -380,8 +385,12 @@ fn[Node] GuestSession::sync_clock(self : GuestSession[Node]) -> Unit {
 
 ///|
 fn[Node] GuestSession::destroy_extensions(self : GuestSession[Node]) -> Unit {
-  for ext in self.extensions {
-    (ext.on_destroy)()
+  let limit = self.installed_ext_count.min(self.extensions.length())
+  self.installed_ext_count = 0
+  let mut i = limit - 1
+  while i >= 0 {
+    (self.extensions[i].on_destroy)()
+    i -= 1
   }
 }
 
