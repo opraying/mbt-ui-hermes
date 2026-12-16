@@ -6,6 +6,7 @@ import {
   "opraying/hermes/HostSession",
   "opraying/host-value/HostValue",
   "opraying/ui-hermes/HermesExtension",
+  "opraying/ui-host/HostDriverCore",
   "opraying/ui-host/UiGuest",
   "opraying/ui-host/UiHost",
   "opraying/ui-host/UiHostCore",
@@ -57,7 +58,7 @@ pub fn[Node] GuestSession::idle_wait_ms(Self[Node], Double) -> Double
 pub fn[Node] GuestSession::inspector_receive(Self[Node], String) -> Unit
 pub fn[Node] GuestSession::is_closed(Self[Node]) -> Bool
 pub fn[Node] GuestSession::kernel(Self[Node]) -> @UiHost.UiHostSession[Node]
-pub fn[Node] GuestSession::mount(@UiHostCore.HostOps[Node], @HostSession.GuestPayload, config? : GuestConfig, components? : ((@UiGuest.HostGuestUi[Node]) -> (() -> Unit))?, setup_session? : ((@UiHost.UiHostSession[Node]) -> Unit)?, device? : @UiHostCore.HostDeviceHub?) -> Result[Self[Node], @HostValue.HostError]
+pub fn[Node] GuestSession::mount(@HostDriverCore.HostOps[Node], @HostSession.GuestPayload, config? : GuestConfig, components? : ((@UiGuest.HostGuestUi[Node]) -> (() -> Unit))?, setup_session? : ((@UiHost.UiHostSession[Node]) -> Unit)?, device? : @UiHostCore.HostDeviceHub?) -> Result[Self[Node], @HostValue.HostError]
 pub fn[Node] GuestSession::reload(Self[Node], payload? : @HostSession.GuestPayload) -> Result[Unit, @HostValue.HostError]
 pub fn[Node] GuestSession::run_frames(Self[Node], frames~ : Int32, frame_ms? : Double, start_ms? : Double, quit_after_ms? : Double?) -> Result[FrameRun, FrameFailure]
 pub fn[Node] GuestSession::step(Self[Node], Double) -> Result[Bool, @HostValue.HostError]

@@ -259,7 +259,7 @@ fn[Node] GuestSession::cleanup_failed_boot(self : GuestSession[Node]) -> Unit {
 /// (`ExtensionContext.device`) share that hub, so platform environment
 /// changes go through `hub.apply(...)` once. The session owns the kernel.
 pub fn[Node] GuestSession::mount(
-  host_ops : @UiHostCore.HostOps[Node],
+  host_ops : @UiHost.HostOps[Node],
   payload : @HostSession.GuestPayload,
   config~ : GuestConfig = GuestConfig::new(),
   components~ : ((@UiGuest.HostGuestUi[Node]) -> () -> Unit)? = None,
