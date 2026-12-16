@@ -10,19 +10,15 @@ cd "${REPO_ROOT}"
 echo "==> [check] prelude bytecode"
 ./scripts/gen-prelude-hbc.sh --check
 
-echo "==> [check] native"
-moon check --deny-warn --target native
+pkgs=(HermesExtension HermesReactive HermesUiBridge HermesSession)
 
-echo "==> [check] js (GuestClock)"
-moon check --deny-warn --target js GuestClock
+echo "==> [check] native"
+moon check --deny-warn --target native "${pkgs[@]}"
 
 echo "==> [test] native"
-moon test --target native
+moon test --target native "${pkgs[@]}"
 
 echo "==> [test] native, lean Hermes slice (no JS parser)"
 HERMES_LEAN=1 HERMES_LEAN_STRICT=1 moon test --target native -p opraying/ui-hermes/HermesSession -f "lean:*"
-
-echo "==> [test] js"
-moon test --target js GuestClock
 
 echo "ui-hermes ci: PASS"

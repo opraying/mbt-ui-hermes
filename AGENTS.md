@@ -6,11 +6,10 @@
 
 | Path | Role |
 | --- | --- |
-| `GuestClock/` | Portable session clock (`native+js`) |
 | `HermesSession/` | Guest session lifecycle; shipped engine glue lands here as generated `*_hbc*.mbt` bytecode modules |
 | `HermesExtension/` | Hermes engine extensions |
 | `HermesReactive/` | Typed reactive bridge; `reactive_typed.generated.c` is generated output |
-| `HermesUiBridge/` | Guest UI bridge onto `opraying/ui-host/UiGuest` |
+| `HermesUiBridge/` | Guest UI bridge onto `opraying/ui-core/UiGuest` |
 | `js/` | Engine prelude JS sources and test fixtures (edit here, then regenerate the bytecode) |
 | `scripts/` | `ci.sh`, `check-fmt.sh`, `setup-env.sh`, `gen-prelude-hbc.sh`, `pack-sdk.sh` |
 | `README.md`, `CHANGELOG.md` | Human introduction and release notes |
@@ -19,7 +18,7 @@
 
 - **Peer of ui-native**: do not import `opraying/ui`, `opraying/ui-kit` or `opraying/ui-native`. Component hosts and realm floors are plugged in by the embedder.
 - **No product coupling**: no app framework names, bundle formats, dev-server protocols or launcher traits here. Embedders adapt `GuestSession` to their own launcher.
-- **Portable core**: `GuestClock` must pass `--target native` and `--target js`. The guest UI contract lives in `opraying/ui-host/UiGuest`.
+- **Protocol contract**: Pure guest UI contract & deterministic clock (`HostClock`, `UiGuest`) live in `opraying/ui-core` (`native+js`).
 - **Generated code**: `HermesReactive/reactive_typed.generated.c` is shermes output for `js/reactive`; regenerate it, never hand-edit. `HermesSession/*_hbc*.mbt` is hermesc output for `js/engine_prelude.js` and `js/test/`: edit the JS, then run `./scripts/gen-prelude-hbc.sh`.
 - **No JS source eval on the boot path**: lean Hermes slices have no parser. Engine glue is precompiled bytecode; guests are `.hbc` there.
 - **Single-process checking & loop bans**: run one `moon check --deny-warn` invocation per target; never loop `for p in ...; moon check "$p"`, never `rm -rf _build` as a first move, and never run `ci.sh` per save.
@@ -32,7 +31,7 @@
 | --- | --- | --- | --- |
 | R1 | Formatting | `./scripts/check-fmt.sh` (`write` to rewrite) | skipping the format check |
 | R2 | Regenerate prelude bytecode after editing `js/` | `./scripts/gen-prelude-hbc.sh` then `./scripts/gen-prelude-hbc.sh --check` | hand-editing `HermesSession/*_hbc*.mbt` |
-| R3 | Whole-module 0-warning check | `moon check --deny-warn --target native` and `moon check --deny-warn --target js GuestClock` | per-package loops |
+| R3 | Whole-module 0-warning check | `moon check --deny-warn --target native` | per-package loops |
 | R4 | Lean-slice tests | `HERMES_LEAN=1 HERMES_LEAN_STRICT=1 moon test --target native -p opraying/ui-hermes/HermesSession -f "lean:*"` | source-eval fallbacks |
 | R5 | Inspector tests with the debugger kit | `HERMES_DEBUGGER=1 moon test --target native -p opraying/ui-hermes/HermesSession` | — |
 | R6 | Full CI gate (**once** at end) | `./scripts/ci.sh` | running `ci.sh` per save |

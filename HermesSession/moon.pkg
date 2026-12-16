@@ -4,11 +4,12 @@
 // pure-native apps, and this session is just another consumer of it.
 import {
   "opraying/host-value/HostValue",
-  "opraying/ui-host/UiGuest",
+  "opraying/ui-core/UiGuest",
+  "opraying/ui-host/UiGuest" @host_guest,
   "opraying/ui-hermes/HermesUiBridge" @ui_bridge,
   "opraying/ui-hermes/HermesExtension" @extension,
   "opraying/ui-hermes/HermesReactive" @reactive_kernel,
-  "opraying/ui-hermes/GuestClock" @clock,
+  "opraying/ui-core/HostClock" @clock,
   "opraying/hermes/HostSession",
   "opraying/hermes/HermesRuntime",
   "opraying/ui-host/UiHost",

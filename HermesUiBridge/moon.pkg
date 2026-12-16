@@ -14,7 +14,7 @@ import {
   "opraying/ui-host/UiGuest" @host_guest,
   "opraying/hermes/HostSession",
   "opraying/ui-host/UiHost",
-  "opraying/ui-host/UiHostCore",
+  "opraying/ui-core/UiHostCore",
   "opraying/ui-host/HostTesting",
 } for "test"
 

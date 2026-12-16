@@ -3,7 +3,7 @@
 pub struct GuestSession[Node] {
   vm : @HostSession.Session
   kernel : @UiHost.UiHostSession[Node]
-  ui : @UiGuest.HostGuestUi[Node]
+  ui : @host_guest.HostGuestUi[Node]
   priv device : @UiHostCore.HostDeviceHub?
   priv clock : @clock.HostClock
   priv timers : Map[Int32, @clock.TimerId]
@@ -134,7 +134,7 @@ pub fn[Node] GuestSession::boot(
   kernel : @UiHost.UiHostSession[Node],
   payload : @HostSession.GuestPayload,
   config~ : GuestConfig = GuestConfig::new(),
-  components~ : ((@UiGuest.HostGuestUi[Node]) -> () -> Unit)? = None,
+  components~ : ((@host_guest.HostGuestUi[Node]) -> () -> Unit)? = None,
   setup_session~ : ((@UiHost.UiHostSession[Node]) -> Unit)? = None,
 ) -> Result[GuestSession[Node], @HostValue.HostError] {
   // The CDP agent needs the interpreter (no JIT) to step and pause.
@@ -150,7 +150,7 @@ pub fn[Node] GuestSession::boot(
     Some(setup) => setup(kernel)
     None => ()
   }
-  let ui = @UiGuest.HostGuestUi::new(kernel)
+  let ui = @host_guest.HostGuestUi::new(kernel)
   let device = match config.device {
     Some(hub) => Some(hub)
     None => kernel.device_hub()
@@ -262,7 +262,7 @@ pub fn[Node] GuestSession::mount(
   host_ops : @UiHost.HostOps[Node],
   payload : @HostSession.GuestPayload,
   config~ : GuestConfig = GuestConfig::new(),
-  components~ : ((@UiGuest.HostGuestUi[Node]) -> () -> Unit)? = None,
+  components~ : ((@host_guest.HostGuestUi[Node]) -> () -> Unit)? = None,
   setup_session~ : ((@UiHost.UiHostSession[Node]) -> Unit)? = None,
   device~ : @UiHostCore.HostDeviceHub? = None,
 ) -> Result[GuestSession[Node], @HostValue.HostError] {
