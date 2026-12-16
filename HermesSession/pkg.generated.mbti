@@ -5,11 +5,11 @@ import {
   "opraying/hermes/HermesRuntime",
   "opraying/hermes/HostSession",
   "opraying/host-value/HostValue",
+  "opraying/ui-core/UiHostCore",
   "opraying/ui-hermes/HermesExtension",
   "opraying/ui-host/HostDriverCore",
   "opraying/ui-host/UiGuest",
   "opraying/ui-host/UiHost",
-  "opraying/ui-host/UiHostCore",
 }
 
 // Values

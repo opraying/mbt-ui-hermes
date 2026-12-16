@@ -12,7 +12,7 @@ import {
   "opraying/hermes/HostSession",
   "opraying/hermes/HermesRuntime",
   "opraying/ui-host/UiHost",
-  "opraying/ui-host/UiHostCore",
+  "opraying/ui-core/UiHostCore",
 }
 
 import {
@@ -21,7 +21,7 @@ import {
   "opraying/hermes/HostSession",
   "opraying/hermes/HermesRuntime",
   "opraying/ui-host/UiHost",
-  "opraying/ui-host/UiHostCore",
+  "opraying/ui-core/UiHostCore",
   "opraying/ui-host/HostTesting",
   "moonbitlang/core/env",
 } for "test"

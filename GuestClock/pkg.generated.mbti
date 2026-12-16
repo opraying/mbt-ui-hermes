@@ -2,7 +2,7 @@
 package "opraying/ui-hermes/GuestClock"
 
 import {
-  "opraying/ui-host/HostClock",
+  "opraying/ui-core/HostClock",
 }
 
 // Values

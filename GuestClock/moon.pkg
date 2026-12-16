@@ -1,6 +1,6 @@
-// Re-export Ring-0 HostClock, TimerId, and ms_to_us from opraying/ui-host/HostClock (`native+js`).
+// Re-export Ring-0 HostClock, TimerId, and ms_to_us from opraying/ui-core/HostClock (`native+js`).
 import {
-  "opraying/ui-host/HostClock" @host_clock,
+  "opraying/ui-core/HostClock" @host_clock,
 }
 
 import {

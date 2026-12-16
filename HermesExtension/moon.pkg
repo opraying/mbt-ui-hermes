@@ -1,11 +1,11 @@
 // Engine extension contract (capability rows + frame lifecycle hooks) shared by
 // every Hermes session flavour. Depends on opraying/hermes plus the device-hub
-// types of opraying/ui-host/UiHostCore (no UI kernel), so caps stay light.
+// types of opraying/ui-core/UiHostCore (no UI kernel), so caps stay light.
 import {
   "opraying/host-value/HostValue",
   "opraying/hermes/HostSession",
   "opraying/hermes/HermesRuntime",
-  "opraying/ui-host/UiHostCore",
+  "opraying/ui-core/UiHostCore",
 }
 
 supported_targets = "native"

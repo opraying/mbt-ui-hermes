@@ -4,7 +4,7 @@ test "JS guest drives the native kernel through Hermes with no FabricHost" {
     viewport_w=320.0,
     viewport_h=200.0,
   )
-  let ui = @UiGuest.HostGuestUi::new(
+  let ui = @host_guest.HostGuestUi::new(
     @UiHost.UiHostSession::new(mock.host_ops()),
   )
   let session = @HostSession.Session::new() catch { e => fail("\{e}") }
@@ -90,7 +90,7 @@ test "Hermes ui_bridge passes Uint8Array custom props, run_op, and HostEvent::Cu
     Ok(Str("\{name}:\{arg}"))
   })
 
-  let ui = @UiGuest.HostGuestUi::new(host_session)
+  let ui = @host_guest.HostGuestUi::new(host_session)
   let session = @HostSession.Session::new() catch { e => fail("\{e}") }
   defer session.close()
   @ui_bridge.install(session, ui) catch {

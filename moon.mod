@@ -32,6 +32,7 @@ description = "Hermes JS engine host on opraying/ui-host: GuestSession (mount/bo
 import {
   "opraying/hermes@0.2.4",
   "opraying/host-value@0.3.0",
+  "opraying/ui-core@0.1.0",
   "opraying/ui-host@0.1.69",
 }
 
