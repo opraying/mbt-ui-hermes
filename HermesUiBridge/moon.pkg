@@ -11,11 +11,11 @@ import {
 
 import {
   "opraying/ui-hermes/HermesUiBridge" @ui_bridge,
-  "opraying/ui-host/UiGuest" @host_guest,
+  "opraying/ui-runtime/UiGuest" @host_guest,
   "opraying/hermes/HostSession",
-  "opraying/ui-host/UiHost",
+  "opraying/ui-runtime/UiHost",
   "opraying/ui-core/UiHostCore",
-  "opraying/ui-host/HostTesting",
+  "opraying/ui-runtime/HostTesting",
 } for "test"
 
 supported_targets = "native"

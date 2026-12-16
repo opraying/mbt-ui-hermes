@@ -33,7 +33,7 @@ import {
   "opraying/hermes@0.2.4",
   "opraying/host-value@0.3.0",
   "opraying/ui-core@0.1.0",
-  "opraying/ui-host@0.1.69",
+  "opraying/ui-runtime@0.1.0",
 }
 
 options(

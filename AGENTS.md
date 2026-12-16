@@ -1,6 +1,6 @@
 # ui-hermes (`mbt-ui-hermes`)
 
-`opraying/ui-hermes` hosts a Hermes JS guest on `opraying/ui-host` (`native+js`): boots Hermes, mounts capabilities, and bridges guest UI onto the shared retained UI kernel. Peer of `opraying/ui-native`; both are ui-host consumers. Dependencies: `opraying/hermes`, `opraying/ui-host`, `opraying/host-value`.
+`opraying/ui-hermes` hosts a Hermes JS guest on `opraying/ui-runtime` (`native+js`): boots Hermes, mounts capabilities, and bridges guest UI onto the shared retained UI kernel. Dependencies: `opraying/hermes`, `opraying/ui-core`, `opraying/ui-runtime`, `opraying/host-value` (zero `ui-host`, zero OS FFI).
 
 ## Layout
 

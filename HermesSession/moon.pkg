@@ -5,14 +5,14 @@
 import {
   "opraying/host-value/HostValue",
   "opraying/ui-core/UiGuest",
-  "opraying/ui-host/UiGuest" @host_guest,
+  "opraying/ui-runtime/UiGuest" @host_guest,
   "opraying/ui-hermes/HermesUiBridge" @ui_bridge,
   "opraying/ui-hermes/HermesExtension" @extension,
   "opraying/ui-hermes/HermesReactive" @reactive_kernel,
   "opraying/ui-core/HostClock" @clock,
   "opraying/hermes/HostSession",
   "opraying/hermes/HermesRuntime",
-  "opraying/ui-host/UiHost",
+  "opraying/ui-runtime/UiHost",
   "opraying/ui-core/UiHostCore",
 }
 
@@ -21,9 +21,9 @@ import {
   "opraying/ui-hermes/HermesExtension" @extension,
   "opraying/hermes/HostSession",
   "opraying/hermes/HermesRuntime",
-  "opraying/ui-host/UiHost",
+  "opraying/ui-runtime/UiHost",
   "opraying/ui-core/UiHostCore",
-  "opraying/ui-host/HostTesting",
+  "opraying/ui-runtime/HostTesting",
   "moonbitlang/core/env",
 } for "test"
 
