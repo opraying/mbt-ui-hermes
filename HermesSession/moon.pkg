@@ -5,7 +5,7 @@
 import {
   "opraying/host-value/HostValue",
   "opraying/ui-core/UiGuest",
-  "opraying/ui-runtime/UiGuest" @host_guest,
+  "opraying/ui-runtime/HostGuestUi" @host_guest,
   "opraying/ui-hermes/HermesUiBridge" @ui_bridge,
   "opraying/ui-hermes/HermesExtension" @extension,
   "opraying/ui-hermes/HermesReactive" @reactive_kernel,
