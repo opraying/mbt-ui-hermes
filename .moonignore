@@ -57,3 +57,4 @@
 /scripts/*
 !/scripts/prebuild.mbtx
 /js/
+/.github/
