@@ -191,6 +191,7 @@ pub fn[Node] GuestSession::boot(
     let realm_floor = config.realm_floor
     let reactive = config.reactive
     vm.on_prepare_runtime(fn(rt) raise {
+      install_platform_global(rt)
       match realm_floor {
         Some(install) => install(rt)
         None => ()
