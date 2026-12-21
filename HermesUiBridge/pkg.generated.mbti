@@ -14,13 +14,21 @@ pub fn check_protocol_schema(String) -> Result[Unit, @HostValue.HostError]
 
 pub fn compute_protocol_schema_hash(Int32, Array[String], Array[String], String) -> String
 
+pub fn decode_events_typed(Bytes) -> Result[Array[@UiGuest.GuestEvent], @HostValue.HostError]
+
 pub fn decode_ops(Bytes) -> Result[Array[GuestOp], @HostValue.HostError]
 
 pub fn dispatch(&@UiGuest.GuestUi, String, Array[@HostValue.HostArg]) -> Result[@HostValue.HostRet, @HostValue.HostError]
 
 pub fn encode_events(Array[@UiGuest.GuestEvent]) -> String
 
+pub fn encode_events_typed(Array[@UiGuest.GuestEvent]) -> Bytes
+
 pub fn encode_ops(Array[GuestOp]) -> Bytes
+
+pub fn event_kind_code(String) -> Byte
+
+pub fn event_kind_name(Byte) -> String?
 
 pub fn install(@HostSession.Session, &@UiGuest.GuestUi) -> Unit raise @HermesRuntime.HermesError
 

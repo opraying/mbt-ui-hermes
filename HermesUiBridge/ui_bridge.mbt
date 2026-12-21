@@ -6,7 +6,8 @@ pub let ui_protocol_version : Int32 = 1
 /// Ops exposed on `globalThis.<root>.ui`.
 pub let ui_ops : Array[String] = [
   "root", "create", "setProp", "unsetProp", "insertBefore", "detach", "destroy",
-  "listen", "command", "op", "drainEvents", "flush", "protocol", "submitOps",
+  "listen", "command", "op", "drainEvents", "drainEventsTyped", "flush", "protocol",
+  "submitOps",
 ]
 
 ///|
@@ -17,11 +18,11 @@ let ui_batch_op_schema : Array[String] = [
 
 ///|
 /// Event wire schema token included in the protocol schema fingerprint.
-let ui_event_schema : String = "events:json-tuples-v1"
+let ui_event_schema : String = "events:json-tuples-v1+uie1"
 
 ///|
 /// Optional capabilities advertised in `protocol_info()`.
-let ui_protocol_capabilities : Array[String] = ["batch"]
+let ui_protocol_capabilities : Array[String] = ["batch", "typedEvents"]
 
 ///|
 fn hex_digit(n : UInt32) -> Char {
@@ -275,6 +276,7 @@ pub fn dispatch(
         Err(e) => Err(e)
       }
     "drainEvents" => Ok(Str(encode_events(ui.drain_events())))
+    "drainEventsTyped" => Ok(Bytes(encode_events_typed(ui.drain_events())))
     "flush" => {
       ui.flush()
       Ok(Void)
