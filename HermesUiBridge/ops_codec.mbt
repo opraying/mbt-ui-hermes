@@ -102,7 +102,7 @@ fn write_f64_le(buf : Buffer, v : Double) -> Unit {
 ///|
 fn write_len_bytes(buf : Buffer, bs : Bytes) -> Unit {
   write_u32_le(buf, bs.length().reinterpret_as_uint())
-  buf.write_bytes(bs)
+  buf.write_bytesview(bs)
 }
 
 ///|
