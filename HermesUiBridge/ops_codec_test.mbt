@@ -88,7 +88,7 @@ test "ops_codec: rejects malformed headers, bad versions, truncation, bad tags, 
   )
   // Trailing garbage bytes.
   let trailing = Buffer(capacity=valid.length() + 1)
-  trailing.write_bytes(valid)
+  trailing.write_bytesview(valid)
   trailing.write_byte(b'\xaa')
   assert_true(
     @ui_bridge.decode_ops(trailing.to_bytes()) is Err({ code: BadArgs, .. }),
