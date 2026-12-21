@@ -1,9 +1,116 @@
 ///|
+/// Protocol version for the `globalThis.<root>.ui` bridge contract.
+pub let ui_protocol_version : Int32 = 1
+
+///|
 /// Ops exposed on `globalThis.<root>.ui`.
 pub let ui_ops : Array[String] = [
   "root", "create", "setProp", "unsetProp", "insertBefore", "detach", "destroy",
-  "listen", "command", "op", "drainEvents", "flush",
+  "listen", "command", "op", "drainEvents", "flush", "protocol", "submitOps",
 ]
+
+///|
+/// Batch op names included in the protocol schema fingerprint.
+let ui_batch_op_schema : Array[String] = [
+  "Create", "SetProp", "UnsetProp", "InsertBefore", "Detach", "Destroy", "Listen",
+]
+
+///|
+/// Event wire schema token included in the protocol schema fingerprint.
+let ui_event_schema : String = "events:json-tuples-v1"
+
+///|
+/// Optional capabilities advertised in `protocol_info()`.
+let ui_protocol_capabilities : Array[String] = ["batch"]
+
+///|
+fn hex_digit(n : UInt32) -> Char {
+  match n & 0xFU {
+    0U => '0'
+    1U => '1'
+    2U => '2'
+    3U => '3'
+    4U => '4'
+    5U => '5'
+    6U => '6'
+    7U => '7'
+    8U => '8'
+    9U => '9'
+    10U => 'a'
+    11U => 'b'
+    12U => 'c'
+    13U => 'd'
+    14U => 'e'
+    _ => 'f'
+  }
+}
+
+///|
+fn fnv1a_32_hex(input : String) -> String {
+  let mut h : UInt32 = 0x811c9dc5U
+  for c in input {
+    let cp = c.to_int().reinterpret_as_uint()
+    h = (h ^ (cp & 0xFFU)) * 0x01000193U
+    if cp > 0xFFU {
+      h = (h ^ ((cp >> 8) & 0xFFU)) * 0x01000193U
+      h = (h ^ ((cp >> 16) & 0xFFU)) * 0x01000193U
+    }
+  }
+  let buf = StringBuilder(capacity=8)
+  for shift = 28; shift >= 0; shift = shift - 4 {
+    buf.write_char(hex_digit(h >> shift))
+  }
+  buf.to_string()
+}
+
+///|
+/// Compute a deterministic 8-hex-char fingerprint for a UI bridge schema.
+pub fn compute_protocol_schema_hash(
+  version : Int32,
+  ops : Array[String],
+  batch_ops : Array[String],
+  event_schema : String,
+) -> String {
+  let canonical = "v\{version}|ops:" +
+    ops.join(",") +
+    "|batch:" +
+    batch_ops.join(",") +
+    "|" +
+    event_schema
+  fnv1a_32_hex(canonical)
+}
+
+///|
+/// Deterministic schema hash derived from `ui_protocol_version`, `ui_ops`,
+/// batch op codes, and event schema.
+pub let ui_protocol_schema_hash : String = compute_protocol_schema_hash(
+  ui_protocol_version, ui_ops, ui_batch_op_schema, ui_event_schema,
+)
+
+///|
+/// Protocol handshake string returned by `ui.protocol`:
+/// `"<version>:<schema_hash>:<comma-separated capabilities>"`.
+pub fn protocol_info() -> String {
+  let caps = ui_protocol_capabilities.join(",")
+  "\{ui_protocol_version}:\{ui_protocol_schema_hash}:\{caps}"
+}
+
+///|
+/// Verify an expected protocol schema hash (or full `protocol_info()` string)
+/// against this host bridge.
+pub fn check_protocol_schema(
+  expected : String,
+) -> Result[Unit, @HostValue.HostError] {
+  if expected == ui_protocol_schema_hash || expected == protocol_info() {
+    Ok(())
+  } else {
+    Err(
+      @HostValue.HostError::bad_args(
+        "ui protocol schema mismatch: expected \{expected}, host has \{ui_protocol_schema_hash} (\{protocol_info()})",
+      ),
+    )
+  }
+}
 
 ///|
 fn arg_int(
@@ -172,6 +279,15 @@ pub fn dispatch(
       ui.flush()
       Ok(Void)
     }
+    "protocol" => Ok(Str(protocol_info()))
+    "submitOps" =>
+      match args.get(0) {
+        Some(Bytes(buf)) => replay_ops_bytes(ui, buf)
+        _ =>
+          Err(
+            @HostValue.HostError::bad_args("ui.submitOps: arg 0 must be Bytes"),
+          )
+      }
     _ => Err(@HostValue.HostError::unsupported_op("ui.\{op}"))
   }
 }

@@ -2,6 +2,7 @@
 package "opraying/ui-hermes/HermesUiBridge"
 
 import {
+  "moonbitlang/core/debug",
   "opraying/hermes/HermesRuntime",
   "opraying/hermes/HostSession",
   "opraying/host-value/HostValue",
@@ -9,17 +10,45 @@ import {
 }
 
 // Values
+pub fn check_protocol_schema(String) -> Result[Unit, @HostValue.HostError]
+
+pub fn compute_protocol_schema_hash(Int32, Array[String], Array[String], String) -> String
+
+pub fn decode_ops(Bytes) -> Result[Array[GuestOp], @HostValue.HostError]
+
 pub fn dispatch(&@UiGuest.GuestUi, String, Array[@HostValue.HostArg]) -> Result[@HostValue.HostRet, @HostValue.HostError]
 
 pub fn encode_events(Array[@UiGuest.GuestEvent]) -> String
 
+pub fn encode_ops(Array[GuestOp]) -> Bytes
+
 pub fn install(@HostSession.Session, &@UiGuest.GuestUi) -> Unit raise @HermesRuntime.HermesError
 
+pub fn protocol_info() -> String
+
+pub fn replay_ops(&@UiGuest.GuestUi, Array[GuestOp]) -> Result[Array[Int32], @HostValue.HostError]
+
+pub fn replay_ops_bytes(&@UiGuest.GuestUi, Bytes) -> Result[@HostValue.HostRet, @HostValue.HostError]
+
 pub let ui_ops : Array[String]
+
+pub let ui_protocol_schema_hash : String
+
+pub let ui_protocol_version : Int32
 
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum GuestOp {
+  Create(String)
+  SetProp(Int32, String, @HostValue.HostArg)
+  UnsetProp(Int32, String)
+  InsertBefore(Int32, Int32, Int32?)
+  Detach(Int32)
+  Destroy(Int32)
+  Listen(Int32, Bool)
+}
 
 // Type aliases
 

@@ -6,8 +6,10 @@ pub struct GuestSession[Node] {
   ui : @host_guest.HostGuestUi[Node]
   priv device : @UiHostCore.HostDeviceHub?
   priv clock : @clock.HostClock
-  priv timers : Map[Int32, @clock.TimerId]
-  priv fired : Array[Int32]
+  priv mut timers : Map[Int32, @clock.TimerId]
+  priv mut fired : Array[Int32]
+  priv mut ui_epoch : UInt64
+  priv mut timer_epoch : UInt64
   priv mut next_timer : Int32
   priv mut frame_requested : Bool
   priv mut closed : Bool
@@ -18,6 +20,7 @@ pub struct GuestSession[Node] {
   priv cdp_inbox : Array[String]
   priv host_events : @extension.HostEventRouter
   priv now_ms : (() -> Double)?
+  priv expected_schema : String?
 }
 
 ///|
@@ -44,6 +47,9 @@ pub(all) struct GuestConfig {
   /// evaluates (boot and reload), so timers armed while the script runs count
   /// from the current time instead of the last frame (or 0 at boot).
   now_ms : (() -> Double)?
+  /// Optional expected UI bridge schema hash (or full `protocol_info()`
+  /// string). Checked in `boot` and `reload` before evaluating the payload.
+  expected_schema : String?
 }
 
 ///|
@@ -57,6 +63,7 @@ pub fn GuestConfig::new(
   reactive~ : Bool = true,
   inspector~ : ((String) -> Unit)? = None,
   now_ms~ : (() -> Double)? = None,
+  expected_schema~ : String? = None,
 ) -> GuestConfig {
   {
     app_id,
@@ -68,6 +75,7 @@ pub fn GuestConfig::new(
     reactive,
     inspector,
     now_ms,
+    expected_schema,
   }
 }
 
@@ -94,7 +102,8 @@ fn[Node] GuestSession::clock_service(
           let repeat = args.get(1) is Some(Bool(true))
           let id = self.next_timer
           self.next_timer += 1
-          let fire = fn() { self.fired.push(id) }
+          let epoch = self.timer_epoch
+          let fire = fn() { if self.ui_epoch == epoch { self.fired.push(id) } }
           let tid = if repeat {
             self.clock.schedule_every(@clock.ms_to_us(ms), fire)
           } else {
@@ -137,6 +146,11 @@ pub fn[Node] GuestSession::boot(
   components~ : ((@host_guest.HostGuestUi[Node]) -> () -> Unit)? = None,
   setup_session~ : ((@UiHost.UiHostSession[Node]) -> Unit)? = None,
 ) -> Result[GuestSession[Node], @HostValue.HostError] {
+  if config.expected_schema is Some(expected) {
+    if @ui_bridge.check_protocol_schema(expected) is Err(e) {
+      return Err(e)
+    }
+  }
   // The CDP agent needs the interpreter (no JIT) to step and pause.
   let hermes_config = if config.inspector is Some(_) {
     { ..@HermesRuntime.Config::default(), enable_jit: false, }
@@ -166,6 +180,8 @@ pub fn[Node] GuestSession::boot(
     clock: @clock.HostClock::new(initial_us=0L),
     timers: {},
     fired: [],
+    ui_epoch: 1UL,
+    timer_epoch: 1UL,
     next_timer: 1,
     frame_requested: false,
     closed: false,
@@ -175,6 +191,7 @@ pub fn[Node] GuestSession::boot(
     cdp_inbox: [],
     host_events: @extension.HostEventRouter::new(),
     now_ms: config.now_ms,
+    expected_schema: config.expected_schema,
   }
   let ext_ctx : @extension.ExtensionContext = {
     scale: config.scale,
@@ -333,31 +350,57 @@ fn[Node] GuestSession::pump_inspector(self : GuestSession[Node]) -> Unit {
 }
 
 ///|
-/// Hot reload in place: extensions and timers are reset (`on_reload()` runs and
-/// active timers/queued events are cleared) before the VM swaps to `payload`
-/// (or the last one) with caps and preludes replayed; then the previous
-/// guest's UI is destroyed. If the new payload fails to boot, the running VM
-/// instance and old UI tree stay live (though per-guest timers/extensions were
-/// already reset).
+/// Protocol handshake string advertised by this session's UI bridge:
+/// `"<version>:<schema_hash>:<capabilities>"`.
+pub fn[Node] GuestSession::protocol_info(self : GuestSession[Node]) -> String {
+  ignore(self)
+  @ui_bridge.protocol_info()
+}
+
+///|
+/// Monotonic UI generation counter: starts at `1` on boot and increments by `1`
+/// on each successful `reload`. Failed reloads leave `ui_epoch` unchanged.
+pub fn[Node] GuestSession::ui_epoch(self : GuestSession[Node]) -> UInt64 {
+  self.ui_epoch
+}
+
+///|
+/// Hot reload in place with atomic failure rollback:
+/// - Validates `expected_schema` (if supplied here or in `GuestConfig`) before
+///   mutating any live state.
+/// - Stages timers, frame requests, and host events while the new payload
+///   boots. If the new payload fails, any partial root children and timers it
+///   created are cleaned up, the previous guest's UI, timers, host events, and
+///   extensions remain intact, and `ui_epoch` is not incremented.
+/// - On success, old timers are cancelled, `ui_epoch` increments, extensions
+///   receive `on_reload()`, stale pre-reload UI/host events are dropped, and
+///   old root children are destroyed.
 pub fn[Node] GuestSession::reload(
   self : GuestSession[Node],
   payload? : @HostSession.GuestPayload,
+  expected_schema? : String,
 ) -> Result[Unit, @HostValue.HostError] {
   if self.closed {
     return Err(@HostValue.HostError::closed("GuestSession is closed"))
   }
+  let schema = match expected_schema {
+    Some(s) => Some(s)
+    None => self.expected_schema
+  }
+  if schema is Some(expected) {
+    if @ui_bridge.check_protocol_schema(expected) is Err(e) {
+      return Err(e)
+    }
+  }
   let old_ui = self.kernel.children_of(self.kernel.root_id())
-  for ext in self.extensions {
-    (ext.on_reload)()
-  }
-  for _, tid in self.timers {
-    ignore(self.clock.cancel(tid))
-  }
-  self.timers.clear()
-  self.fired.clear()
+  let saved_timers = self.timers
+  let saved_fired = self.fired
+  let saved_frame_requested = self.frame_requested
+  let saved_host_events = self.host_events.take_all()
+  self.timers = {}
+  self.fired = []
   self.frame_requested = false
-  // Queued events belong to the outgoing guest.
-  self.host_events.clear()
+  self.timer_epoch = self.ui_epoch + 1UL
   self.sync_clock()
   try {
     let v = match payload {
@@ -366,11 +409,39 @@ pub fn[Node] GuestSession::reload(
     }
     v.release()
   } catch {
-    e => return Err(internal(e))
+    e => {
+      for _, tid in self.timers {
+        ignore(self.clock.cancel(tid))
+      }
+      self.timers = saved_timers
+      self.fired = saved_fired
+      self.frame_requested = saved_frame_requested
+      self.timer_epoch = self.ui_epoch
+      self.host_events.clear()
+      for ev in saved_host_events {
+        self.host_events.emit(ev.channel, ev.payload_json)
+      }
+      let after_ui = self.kernel.children_of(self.kernel.root_id())
+      for id in after_ui {
+        if !old_ui.contains(id) {
+          ignore(@UiGuest.GuestUi::destroy(self.ui, id))
+        }
+      }
+      return Err(internal(e))
+    }
   }
+  for _, tid in saved_timers {
+    ignore(self.clock.cancel(tid))
+  }
+  self.ui_epoch += 1UL
+  for ext in self.extensions {
+    (ext.on_reload)()
+  }
+  ignore(@UiGuest.GuestUi::drain_events(self.ui))
   for id in old_ui {
     ignore(@UiGuest.GuestUi::destroy(self.ui, id))
   }
+  ignore(@UiGuest.GuestUi::drain_events(self.ui))
   Ok(())
 }
 

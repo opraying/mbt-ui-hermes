@@ -143,3 +143,53 @@ test "Hermes ui_bridge passes Uint8Array custom props, run_op, and HostEvent::Cu
   assert_true(s2.contains("\"vm\""))
   assert_true(s2.contains("99"))
 }
+
+///|
+test "ui.protocol returns version:schema_hash:caps and catches schema drift" {
+  let mock = @HostTesting.MockNativeHost::new()
+  let ui = @host_guest.HostGuestUi::new(
+    @UiHost.UiHostSession::new(mock.host_ops()),
+  )
+  let session = @HostSession.Session::new() catch { e => fail("\{e}") }
+  defer session.close()
+  @ui_bridge.install(session, ui) catch {
+    e => fail("\{e}")
+  }
+  let rt = session.runtime()
+  let v = rt.eval(
+    "globalThis.__host.ui.protocol()",
+    source_url="test://proto.js",
+  ) catch {
+    e => fail("\{e}")
+  }
+  let proto = v.to_string_strict() catch { e => fail("\{e}") }
+  v.release() catch {
+    _ => ()
+  }
+  assert_eq(proto, @ui_bridge.protocol_info())
+  let parts = proto.split(":").collect()
+  assert_eq(parts.length(), 3)
+  assert_eq(parts[0].to_owned(), @ui_bridge.ui_protocol_version.to_string())
+  assert_eq(parts[1].to_owned(), @ui_bridge.ui_protocol_schema_hash)
+  assert_eq(@ui_bridge.ui_protocol_schema_hash.length(), 8)
+  // Schema hash is deterministic and sensitive to op list changes.
+  let mutated = @ui_bridge.ui_ops.copy()
+  mutated.push("extraOp")
+  let drifted = @ui_bridge.compute_protocol_schema_hash(
+    @ui_bridge.ui_protocol_version,
+    mutated,
+    [
+      "Create", "SetProp", "UnsetProp", "InsertBefore", "Detach", "Destroy", "Listen",
+    ],
+    "events:json-tuples-v1",
+  )
+  assert_true(drifted != @ui_bridge.ui_protocol_schema_hash)
+  assert_true(
+    @ui_bridge.check_protocol_schema(@ui_bridge.ui_protocol_schema_hash)
+    is Ok(_),
+  )
+  assert_true(@ui_bridge.check_protocol_schema(proto) is Ok(_))
+  assert_true(
+    @ui_bridge.check_protocol_schema("00000000") is Err({ code: BadArgs, .. }),
+  )
+}

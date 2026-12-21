@@ -356,3 +356,153 @@ test "GuestSession::boot cleans up components and detaches ui events on script f
   assert_true(comp_disposed.val)
   kernel.dispose()
 }
+
+///|
+test "protocol handshake: boot and reload validate expected_schema cleanly" {
+  let mock = @HostTesting.MockNativeHost::new()
+  let kernel = @UiHost.UiHostSession::new(mock.host_ops())
+  let app = "const l = __host.ui.create('ui:label'); __host.ui.setProp(l, 'testid', 'ok'); __host.ui.insertBefore(__host.ui.root(), l);"
+  // Mismatched expected_schema fails boot before touching the kernel.
+  let bad_boot = @guest_session.GuestSession::boot(
+    kernel,
+    Source(code=app, source_url="test://bad_schema.js", typescript=false),
+    config=@guest_session.GuestConfig::new(expected_schema=Some("deadbeef")),
+  )
+  assert_true(bad_boot is Err({ code: BadArgs, .. }))
+  assert_true(mock.node_by_testid("ok") is None)
+  // Matching expected_schema (or None) boots cleanly.
+  let s = @guest_session.GuestSession::boot(
+    kernel,
+    Source(code=app, source_url="test://ok_schema.js", typescript=false),
+  ).unwrap()
+  let info = s.protocol_info()
+  assert_true(info.has_prefix("1:"))
+  let _ = s.run_frames(frames=1).unwrap()
+  assert_true(mock.node_by_testid("ok") is Some(_))
+  // Reload with mismatched schema fails and keeps the live session intact.
+  let bad_reload = s.reload(
+    payload=Source(
+      code="throw new Error('should not run')",
+      source_url="test://never.js",
+      typescript=false,
+    ),
+    expected_schema="deadbeef",
+  )
+  assert_true(bad_reload is Err({ code: BadArgs, .. }))
+  assert_true(mock.node_by_testid("ok") is Some(_))
+  // Reload with matching schema succeeds.
+  let ok_reload = s.reload(
+    payload=Source(code=app, source_url="test://ok_reload.js", typescript=false),
+    expected_schema=info,
+  )
+  assert_true(ok_reload is Ok(_))
+  s.close()
+}
+
+///|
+test "reload failure is atomic: preserves old UI, timers, extensions, host_events, and ui_epoch" {
+  let mock = @HostTesting.MockNativeHost::new()
+  let kernel = @UiHost.UiHostSession::new(mock.host_ops())
+  let reload_calls : Ref[Int32] = { val: 0, }
+  let ext = @extension.EngineExtension::new(
+    "probe_reload",
+    install=fn(_vm, _ctx) { Ok(()) },
+    on_reload=fn() { reload_calls.val += 1 },
+  )
+  let v1 = [
+    "const l = __host.ui.create('ui:label');", "__host.ui.setProp(l, 'testid', 'v1');",
+    "__host.ui.setProp(l, 'text', 'initial');", "__host.ui.insertBefore(__host.ui.root(), l);",
+    "setTimeout(function () { __host.ui.setProp(l, 'text', 'timer-ok'); }, 50);",
+    "globalThis.__hostEvent = function (ch, payload) { globalThis.__lastHostEv = ch + ':' + payload; };",
+  ].join("\n")
+  let s = @guest_session.GuestSession::boot(
+    kernel,
+    Source(code=v1, source_url="test://v1_atomic.js", typescript=false),
+    config=@guest_session.GuestConfig::new(extensions=[ext]),
+  ).unwrap()
+  assert_eq(s.ui_epoch(), 1UL)
+  let _ = s.run_frames(frames=1, start_ms=0.0).unwrap()
+  s.emit_host_event("sync", "keep-me")
+  // Incoming payload creates a partial node and a timer, then throws.
+  let bad = [
+    "const p = __host.ui.create('ui:label');", "__host.ui.setProp(p, 'testid', 'partial');",
+    "__host.ui.insertBefore(__host.ui.root(), p);", "setTimeout(function () { globalThis.__badTimer = true; }, 10);",
+    "throw new Error('ota crash');",
+  ].join("\n")
+  let r = s.reload(
+    payload=Source(code=bad, source_url="test://bad_ota.js", typescript=false),
+  )
+  assert_true(r is Err(_))
+  // ui_epoch unchanged, extension on_reload NOT called, partial node cleaned up.
+  assert_eq(s.ui_epoch(), 1UL)
+  assert_eq(reload_calls.val, 0)
+  assert_true(mock.node_by_testid("partial") is None)
+  assert_true(mock.node_by_testid("v1") is Some(_))
+  // Old timer and queued host event still fire on subsequent frames.
+  let _ = s.run_frames(frames=1, start_ms=60.0).unwrap()
+  let l = mock.node_by_testid("v1").unwrap()
+  assert_true(mock.prop_of(l, "text") is Some(Text("timer-ok")))
+  let g = s.vm.runtime().global()
+  let ev = g.get("__lastHostEv")
+  assert_eq(ev.to_string_strict(), "sync:keep-me")
+  ev.release()
+  g.release()
+  s.close()
+}
+
+///|
+test "reload success increments ui_epoch, removes old root children, and drops stale events" {
+  let mock = @HostTesting.MockNativeHost::new()
+  let kernel = @UiHost.UiHostSession::new(mock.host_ops())
+  let reload_calls : Ref[Int32] = { val: 0, }
+  let ext = @extension.EngineExtension::new(
+    "probe_reload_ok",
+    install=fn(_vm, _ctx) { Ok(()) },
+    on_reload=fn() { reload_calls.val += 1 },
+  )
+  let v1 = [
+    "const btn = __host.ui.create('ui:button');", "__host.ui.setProp(btn, 'testid', 'old_btn');",
+    "__host.ui.insertBefore(__host.ui.root(), btn);", "__host.ui.listen(btn, true);",
+    "setTimeout(function () { globalThis.__staleTimer = true; }, 30);",
+  ].join("\n")
+  let s = @guest_session.GuestSession::boot(
+    kernel,
+    Source(code=v1, source_url="test://v1_epoch.js", typescript=false),
+    config=@guest_session.GuestConfig::new(extensions=[ext]),
+  ).unwrap()
+  assert_eq(s.ui_epoch(), 1UL)
+  let _ = s.run_frames(frames=1, start_ms=0.0).unwrap()
+  // Queue a native click and a host event belonging to epoch 1.
+  let old_btn = mock.node_by_testid("old_btn").unwrap()
+  mock.click(old_btn)
+  s.emit_host_event("stale", "from-epoch-1")
+  let v2 = [
+    "globalThis.__seenUiEvents = 0;", "globalThis.__seenHostEvents = 0;", "globalThis.__hostEvent = function () { globalThis.__seenHostEvents++; };",
+    "const l = __host.ui.create('ui:label');", "__host.ui.setProp(l, 'testid', 'new_lbl');",
+    "__host.ui.insertBefore(__host.ui.root(), l);", "const prevDispatch = globalThis.__engineDispatch;",
+    "globalThis.__engineDispatch = function (evs) { globalThis.__seenUiEvents += evs.length; return prevDispatch(evs); };",
+  ].join("\n")
+  match
+    s.reload(
+      payload=Source(code=v2, source_url="test://v2_epoch.js", typescript=false),
+    ) {
+    Ok(_) => ()
+    Err(e) => fail(e.to_string())
+  }
+  assert_eq(s.ui_epoch(), 2UL)
+  assert_eq(reload_calls.val, 1)
+  assert_true(mock.node_by_testid("old_btn") is None)
+  assert_true(mock.node_by_testid("new_lbl") is Some(_))
+  // Only the new root child remains (no overlapping old + new trees).
+  assert_eq(s.kernel().children_of(s.kernel().root_id()).length(), 1)
+  let _ = s.run_frames(frames=2, start_ms=50.0).unwrap()
+  let summary = s.vm
+    .runtime()
+    .eval(
+      "String(__seenUiEvents) + ',' + String(__seenHostEvents)",
+      source_url="test://check_epoch.js",
+    )
+  assert_eq(summary.to_string_strict(), "0,0")
+  summary.release()
+  s.close()
+}
